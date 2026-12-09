@@ -68,12 +68,15 @@ export async function render(el, params, ctx) {
         <small>Escopo: ${scopeText(a)}</small>
         <small>Execução: ${triggerText(a)}</small>
         <small>Última: ${a.last_run_at ? `${runDot(a.last_status)} ${fmtDateTime(a.last_run_at)}` : "nunca"}</small>
-        <div class="row" style="gap:6px">
+        <div class="row" style="gap:6px">${a.can_edit === false ? `
+          <span class="badge lock" title="Agente de outro diretor/time">🔒 leitura</span>
+          <a class="btn sm" href="#/ai/${a.id}">Ver</a>
+          <button class="btn sm ghost" data-dup="${a.id}" title="Duplicar para mim">⧉ Copiar</button>` : `
           <button class="btn sm primary" data-run="${a.id}">▶ Executar</button>
           <a class="btn sm" href="#/ai/${a.id}">Configurar</a>
           <button class="btn sm" data-toggle="${a.id}">${a.status === "active" ? "⏸ Pausar" : "Ativar"}</button>
           <button class="btn sm ghost" data-dup="${a.id}" title="Duplicar">⧉</button>
-          <button class="btn sm ghost" data-del="${a.id}" title="Excluir">✕</button>
+          <button class="btn sm ghost" data-del="${a.id}" title="Excluir">✕</button>`}
         </div>
       </article>`).join("") : `<div class="panel"><p class="empty">Nenhum agente. Clique em "+ Novo agente" e escolha um modelo.</p></div>`;
     el.querySelector("#runs").innerHTML = runsHtml(runs, true);
@@ -265,15 +268,17 @@ async function renderDetail(el, id, ctx) {
   };
 
   const draw = () => {
+    const ro = a.can_edit === false;
     el.innerHTML = `
       <div class="crumbs"><a href="#/ai">TI & IA</a> › ${esc(a.name).toUpperCase()}</div>
       <div class="page-head"><h1><i class="ico" data-ico="robot" style="width:28px;height:28px"></i> ${esc(a.name)} ${statusBadge(a.status)}</h1>
-        <div class="row"><button class="btn" data-toggle>${a.status === "active" ? "⏸ Pausar" : "Ativar"}</button>
-          <button class="btn" data-dup>⧉ Duplicar</button><button class="btn danger" data-del>Excluir</button></div></div>
+        <div class="row">${ro ? `<span class="badge lock">🔒 somente leitura</span><button class="btn" data-dup>⧉ Copiar para mim</button>` : `<button class="btn" data-toggle>${a.status === "active" ? "⏸ Pausar" : "Ativar"}</button>
+          <button class="btn" data-dup>⧉ Duplicar</button><button class="btn danger" data-del>Excluir</button>`}</div></div>
       <div class="grid cols-2" style="align-items:start">
         <section class="panel" id="editor">
-          <div class="panel-title"><h2>CONFIGURAÇÃO</h2><button class="btn sm primary" data-save>Salvar</button></div>
-          <form class="form-grid" onsubmit="return false">
+          <div class="panel-title"><h2>CONFIGURAÇÃO</h2>${ro ? "" : `<button class="btn sm primary" data-save>Salvar</button>`}</div>
+          ${ro ? `<p class="dim" style="margin-top:0;font-size:17px">Este agente pertence a outro diretor ou a um time de outro responsável: você pode ver e copiar, mas não editar nem executar.</p>` : ""}
+          <form class="form-grid" onsubmit="return false" ${ro ? "inert" : ""}>
             ${field("Nome", inp("name", a.name, "required"), true)}
             ${field("Tipo", sel("kind", a.kind, Object.entries(LABELS.agentKind)))}
             ${field("Execução", sel("runner", runner, Object.entries(LABELS.runner)))}
@@ -290,7 +295,7 @@ async function renderDetail(el, id, ctx) {
             <h3 style="grid-column:1/-1;margin-top:8px">${esc(LABELS.runner[runner]).toUpperCase()}</h3>
             <div id="cfg" class="form-grid" style="grid-column:1/-1">${configHtml(runner, runner === a.runner ? a.config : {}, meta)}</div>
           </form>
-          <div class="row" style="justify-content:flex-end"><button class="btn primary" data-save>Salvar</button></div>
+          ${ro ? "" : `<div class="row" style="justify-content:flex-end"><button class="btn primary" data-save>Salvar</button></div>`}
         </section>
         <div class="stack">
           <section class="panel">
@@ -299,11 +304,11 @@ async function renderDetail(el, id, ctx) {
             <div class="field" style="margin-top:8px"><label for="run-input">Entrada (opcional, vira {{input}})</label>
               <textarea id="run-input" placeholder="Tema, briefing, observações..."></textarea></div>
             <div class="row"><small class="dim">Salve antes de executar se mudou a configuração.</small><span class="spacer"></span>
-              <button class="btn primary" data-run>▶ Executar agora</button></div>
+              <button class="btn primary" data-run ${ro ? "disabled" : ""}>▶ Executar agora</button></div>
             <div id="run-out" style="margin-top:10px"></div>
           </section>
           <section class="panel">
-            <div class="panel-title"><h2>HISTÓRICO</h2><button class="btn sm ghost" data-clear>Limpar</button></div>
+            <div class="panel-title"><h2>HISTÓRICO</h2>${ro ? "" : `<button class="btn sm ghost" data-clear>Limpar</button>`}</div>
             <div id="runs"></div>
           </section>
         </div>

@@ -5,7 +5,7 @@ import {
   LABELS, alertDot, confirmBox, esc, fmtDate, fmtMetric, fmtMoney, formModal, pfChip, pfColor,
   prioBadge, statusBadge, tagList, toast, toastErr,
 } from "../ui.js";
-import { advanceItem, alertsList, bindTasks, directorOptions, itemAlertsHtml, newTask, taskRow } from "./shared.js";
+import { advanceItem, alertsList, bindTasks, directorOptions, itemAlertsHtml, lockBadge, newTask, taskRow } from "./shared.js";
 
 const PLATFORM_OPTS = Object.entries(LABELS.platform);
 
@@ -84,7 +84,7 @@ export async function render(el, params, ctx) {
           ${statusBadge(c.status)}</div>
         <div class="meta">${prioBadge(c.priority)} ${c.niche ? `<span class="tag">${esc(c.niche)}</span>` : ""} ${tagList(c.tags)}</div>
         <div class="meta">${c.platforms.map((p) => pfChip(p, p.active_items)).join(" ") || '<small class="dim">sem plataformas</small>'}</div>
-        <small>Resp.: ${c.director_id ? esc(ctx.directorName(c.director_id)) : "—"} · Pipeline: ${esc(c.effective_pipeline_name)}${c.uses_custom_pipeline ? " ★" : ""}</small>
+        <small>${c.can_edit === false ? lockBadge() + " " : ""}Resp.: ${c.director_id ? esc(ctx.directorName(c.director_id)) : "—"} · Pipeline: ${esc(c.effective_pipeline_name)}${c.uses_custom_pipeline ? " ★" : ""}</small>
         <small>${c.active_items} em produção · ${c.done_items} concluídos · ${c.alerts} aviso(s)</small>
         <div class="row"><a class="btn sm primary" href="#/channels/${c.id}">Abrir time</a><a class="btn sm" href="#/production/${c.id}">Quadro</a></div>
       </article>`).join("") : `<div class="panel"><p class="empty">Nenhum canal encontrado com esses filtros.</p></div>`;
@@ -111,7 +111,7 @@ function kpisHtml(snap, metrics, cur) {
   }).join("")}</div><small class="dim">Foto de ${fmtDate(snap.date)}</small>`;
 }
 
-function blockHtml(b, ctx, metrics, cur, platforms) {
+function blockHtml(b, ctx, metrics, cur, platforms, canEdit) {
   const p = b.platform;
   const color = p ? pfColor(p.platform) : "#55607f";
   const head = p
@@ -120,10 +120,10 @@ function blockHtml(b, ctx, metrics, cur, platforms) {
     : `${pfChip(null)} <small class="dim">itens e tarefas para todas as plataformas</small>`;
   return `<section class="pf-block" style="--pf:${color}">
     <h3><span class="row" style="gap:6px">${head}</span>
-      <span class="row" style="gap:4px">
+      <span class="row" style="gap:4px">${canEdit ? `
         <button class="btn sm" data-new-item="${p?.id ?? ""}" title="Novo item de produção">+ Item</button>
         <button class="btn sm" data-new-task="${p?.id ?? ""}" title="Nova tarefa">+ Tarefa</button>
-        ${p ? `<button class="btn sm ghost" data-edit-pf="${p.id}" aria-label="Editar plataforma">✎</button>` : ""}
+        ${p ? `<button class="btn sm ghost" data-edit-pf="${p.id}" aria-label="Editar plataforma">✎</button>` : ""}` : ""}
       </span></h3>
     <div class="row" style="gap:14px;font-size:18px">
       <span><b class="pixel" style="color:var(--green)">${b.items.length}</b> em produção</span>
@@ -133,7 +133,7 @@ function blockHtml(b, ctx, metrics, cur, platforms) {
     </div>
     <div class="sub">Produção</div>
     ${b.items.length ? `<ul class="list">${b.items.map((i) => `<li>
-      <button class="btn sm primary" data-adv="${i.id}" ${i.blocked ? "disabled" : ""} title="Concluir etapa">▶</button>
+      ${i.can_edit === false ? `<span class="lock-ico" title="Somente leitura">🔒</span>` : `<button class="btn sm primary" data-adv="${i.id}" ${i.blocked ? "disabled" : ""} title="Concluir etapa">▶</button>`}
       <div class="grow"><div class="title">${i.blocked ? "⛔ " : ""}${esc(i.title)}</div>
         <small>${esc(i.stage_name)}${i.due_date ? " · " + fmtDate(i.due_date) : ""}</small>${itemAlertsHtml(i.alerts)}</div>
       ${prioBadge(i.priority)}</li>`).join("")}</ul>` : `<small class="dim">Nada em produção.</small>`}
@@ -155,6 +155,7 @@ async function renderDept(el, id, ctx) {
       api.get(`/channels/${id}/overview`), api.get("/pipelines"), api.get("/channels/facets"), api.get("/metrics"),
     ]);
     const c = ov.channel;
+    const canEdit = c.can_edit !== false;
     const eff = pipelines.find((p) => p.id === c.effective_pipeline_id);
     const allTasks = [...ov.platforms, ov.general].flatMap((b) => [...b.tasks_open, ...b.tasks_done]);
     const allItems = [...ov.platforms, ov.general].flatMap((b) => b.items);
@@ -168,7 +169,7 @@ async function renderDept(el, id, ctx) {
             <h1 style="margin-bottom:8px">${alertDot(c.worst_alert)} ${esc(c.name)}</h1>
             <div class="row">${statusBadge(c.status)} ${prioBadge(c.priority)} ${c.niche ? `<span class="tag">nicho: ${esc(c.niche)}</span>` : ""} ${tagList(c.tags)}</div>
             <div class="row" style="margin-top:8px">${c.platforms.map((p) => pfChip(p, p.active_items)).join(" ")}
-              <button class="btn sm" data-add-pf>+ Plataforma</button></div>
+              ${canEdit ? `<button class="btn sm" data-add-pf>+ Plataforma</button>` : ""}</div>
             <div class="dept-stats">
               <div class="stat green"><small>Em produção</small><b>${c.active_items}</b></div>
               <div class="stat blue"><small>Tarefas abertas</small><b>${ov.tasks_open_total}</b></div>
@@ -180,13 +181,14 @@ async function renderDept(el, id, ctx) {
           </div>
           <div class="stack" style="min-width:200px">
             <small>Responsável: <b>${c.director_id ? esc(ctx.directorName(c.director_id)) : "—"}</b></small>
+            ${canEdit ? "" : `<div>${lockBadge()} <small class="dim">Você vê tudo; só ${esc(ctx.directorName(c.director_id))} edita.</small></div>`}
             <small>Pipeline: <a href="#/pipelines/${eff.id}">${esc(eff.name)}</a> ${c.uses_custom_pipeline ? "(específico)" : "(padrão)"}</small>
             <div class="row"><a class="btn sm primary" href="#/production/${c.id}">Quadro</a>
-              <button class="btn sm" data-edit>Editar</button><button class="btn sm danger" data-del>Excluir</button></div>
+              ${canEdit ? `<button class="btn sm" data-edit>Editar</button><button class="btn sm danger" data-del>Excluir</button>` : ""}</div>
           </div>
         </div>
 
-        <div class="dept-grid">${blocks.map((b) => blockHtml(b, ctx, metrics, cur, c.platforms)).join("")}</div>
+        <div class="dept-grid">${blocks.map((b) => blockHtml(b, ctx, metrics, cur, c.platforms, canEdit)).join("")}</div>
 
         <div class="grid cols-2" style="margin-top:14px">
           <section class="pf-block"><h3>AVISOS DO TIME</h3>${alertsList(ov.alerts)}</section>
@@ -200,11 +202,11 @@ async function renderDept(el, id, ctx) {
               : `<small class="dim">Nenhum agente ligado a este time.</small>`}
             <div class="sub">Pipeline</div>
             <div class="pipe-flow">${eff.stages.map((s) => `<span>${esc(s.name)}</span>`).join("<i>›</i>")}</div>
-            <div class="row">
+            ${canEdit ? `<div class="row">
               <button class="btn sm gold" data-customize>Criar pipeline específico</button>
               ${c.uses_custom_pipeline ? `<button class="btn sm" data-reset>Voltar ao padrão</button>` : ""}
               <select data-assign style="width:auto;max-width:100%">${pipelines.map((p) => `<option value="${p.is_default ? "" : p.id}" ${p.id === eff.id ? "selected" : ""}>${esc(p.name)}${p.is_default ? " (padrão)" : ""}</option>`).join("")}</select>
-            </div>
+            </div>` : ""}
             ${c.notes ? `<div class="sub">Observações</div><small style="white-space:pre-wrap">${esc(c.notes)}</small>` : ""}
           </section>
         </div>

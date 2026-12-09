@@ -1,6 +1,7 @@
 // Sala do Diretor: hub central com progresso, menu transversal, pendências e avisos.
 import { api } from "../api.js";
-import { characterSvg } from "../sprites.js";
+import { directorSvg } from "../avatar.js";
+import { characterModal } from "./office.js";
 import { esc, fmtDate, levelBar, prioBadge, toastErr } from "../ui.js";
 import { advanceItem, alertsList, bindTasks, itemAlertsHtml, newTask, taskRow } from "./shared.js";
 
@@ -12,7 +13,8 @@ export async function render(el, _p, ctx) {
     el.innerHTML = `
       <div class="crumbs">SALA ${r.director.slot} · ${esc(r.director.title).toUpperCase()}</div>
       <section class="panel hi room-hero">
-        <div class="sprite">${characterSvg(r.director.color, r.director.sprite)}</div>
+        <div class="room-av"><div class="sprite">${directorSvg(r.director)}</div>
+          <button class="btn sm" data-edit-char>✎ Personagem</button></div>
         <div>
           <h1>Sala de ${esc(r.director.name)}</h1>
           <div class="row"><span class="pixel" style="color:var(--gold)">LEVEL ${lv.level}</span>
@@ -70,6 +72,9 @@ export async function render(el, _p, ctx) {
   bindTasks(el, ctx, () => el._tasks, () => load().then(() => ctx.refreshHud()));
   el.addEventListener("click", async (e) => {
     try {
+      if (e.target.closest("[data-edit-char]")) {
+        if (await characterModal(ctx, ctx.me)) load();
+      }
       if (e.target.closest("[data-new-task]")) {
         if (await newTask(ctx, { director_id: me.id })) load();
       }

@@ -20,7 +20,7 @@ def to_out(session: Session, t: Task, cfg: dict | None = None) -> dict:
     cfg = cfg or settings_svc.get_all(session)
     data = {c: getattr(t, c) for c in (
         "id", "title", "description", "module", "director_id", "channel_id", "platform_id", "priority", "xp",
-        "due_date", "status", "created_at", "completed_at", "completed_by")}
+        "due_date", "status", "created_at", "completed_at", "completed_by", "created_by")}
     data["effective_xp"] = effective_xp(t, cfg)
     return data
 

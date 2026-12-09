@@ -6,7 +6,10 @@ COMO USAR
      Nao rode de dentro do zip.
   2. Clique duas vezes em "Iniciar Studio.bat".
      O navegador abre sozinho em http://localhost:8000
-  3. Para encerrar, feche a janela preta.
+  3. No Escritorio, toque numa sala vazia para contratar um diretor
+     (nome, senha e personagem). Cada diretor entra na propria sala com
+     a sua senha; todos veem tudo, mas so o responsavel edita o time.
+  4. Para encerrar, feche a janela preta.
 
   Nao precisa instalar Python nem nada: tudo esta em runtime\python.
 

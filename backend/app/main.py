@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__
 from .api import agents as agents_api
 from .api import core, llm, management, production
+from .api.deps import require_login
 from .config import FRONTEND_DIR, settings
 from .db import SessionLocal, init_db
 from .services import agents, platforms, seed
@@ -87,8 +88,11 @@ def create_app(auto_init: bool = True) -> FastAPI:
     def health():
         return {"status": "ok", "version": __version__}
 
-    for r in (core.router, production.router, management.router, agents_api.router, llm.router):
-        app.include_router(r, prefix="/api")
+    # core: rotas públicas (escritório, login, lista de salas) + protegidas rota a rota.
+    # Demais módulos exigem diretor logado em todas as rotas (visualização inclusive).
+    app.include_router(core.router, prefix="/api")
+    for r in (production.router, management.router, agents_api.router, llm.router):
+        app.include_router(r, prefix="/api", dependencies=[Depends(require_login)])
 
     if settings.serve_frontend and FRONTEND_DIR.exists():
         app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

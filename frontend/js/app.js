@@ -1,10 +1,10 @@
-// Bootstrap da SPA: roteador por hash, HUD do diretor ativo e cache de referência.
+// Bootstrap da SPA: roteador por hash, HUD do diretor logado e cache de referência.
 import { api, session } from "./api.js";
-import { $, $$, esc, hydrateIcons, levelBar, toastErr } from "./ui.js";
-import { characterSvg } from "./sprites.js";
+import { $, $$, esc, hydrateIcons, levelBar, toast, toastErr } from "./ui.js";
+import { directorSvg } from "./avatar.js";
 
 const VIEWS = {
-  select: () => import("./views/select.js"),
+  office: () => import("./views/office.js"),
   room: () => import("./views/room.js"),
   production: () => import("./views/production.js"),
   channels: () => import("./views/channels.js"),
@@ -23,13 +23,18 @@ export const ctx = {
   directorName(id) { return this.directors.find((d) => d.id === id)?.name || "—"; },
   async loadRefs() {
     [this.directors, this.settings] = await Promise.all([api.get("/directors"), api.get("/settings")]);
-    if (session.directorId && !this.me) session.directorId = null;
+    if (session.directorId && !this.me) session.clear();
   },
   async refreshHud() {
     ctx.directors = await api.get("/directors");
     renderHud();
   },
-  go(hash) { location.hash = hash; },
+  go(hash) { if (location.hash === hash) route(); else location.hash = hash; },
+  logout(msg) {
+    session.clear();
+    if (msg) toast(esc(msg));
+    ctx.go("#/office");
+  },
   rerender() { route(); },
 };
 
@@ -39,22 +44,25 @@ function renderHud() {
   if (!me) { hud.innerHTML = ""; return; }
   hud.innerHTML = `
     <div class="who">
-      <span class="sprite" style="width:34px;height:34px">${characterSvg(me.color, me.sprite)}</span>
+      <a class="sprite avatar-sm" href="#/room" title="Minha sala">${directorSvg(me)}</a>
       <span class="name">${esc(me.name)}</span>
     </div>
     <span class="lv">Lv ${me.level.level}</span>
     ${levelBar(me.level)}
-    <a class="btn sm ghost" href="#/select" title="Trocar de sala/diretor">Trocar</a>`;
+    <a class="btn sm ghost" href="#/office" title="Vista do escritório" aria-label="Escritório"><i class="ico" data-ico="office"></i><span class="hide-sm">Escritório</span></a>
+    <button class="btn sm ghost" data-logout title="Sair da sala (trancar)" aria-label="Sair"><i class="ico" data-ico="power"></i><span class="hide-sm">Sair</span></button>`;
 }
 
 async function route() {
   const hash = location.hash.replace(/^#\/?/, "");
   const [name = "", ...params] = hash.split("/").filter(Boolean);
-  let view = name || (session.directorId ? "room" : "select");
+  let view = name === "select" ? "office" : name || (session.token && ctx.me ? "room" : "office");
   if (!VIEWS[view]) view = "room";
-  if (view !== "select" && !ctx.me) view = "select";
+  // Ver os detalhes exige estar logado; sem sessão, tudo leva ao escritório (que é público).
+  if (view !== "office" && !(session.token && ctx.me)) view = "office";
 
-  document.body.classList.toggle("no-nav", view === "select");
+  document.body.classList.toggle("no-nav", !ctx.me || !session.token);
+  document.body.classList.toggle("office-view", view === "office");
   $$("#bottomnav a").forEach((a) => a.classList.toggle("on", a.dataset.nav === view));
   renderHud();
 
@@ -82,8 +90,17 @@ async function boot() {
   new MutationObserver((muts) => {
     if (muts.some((m) => m.addedNodes.length)) hydrateIcons(document.body);
   }).observe(document.body, { childList: true, subtree: true });
-  try { await ctx.loadRefs(); } catch (e) { toastErr(e); }
+  try {
+    await ctx.loadRefs();
+    // Confere se o token salvo ainda vale (pode ter expirado ou a senha mudado).
+    if (session.token) {
+      const r = await api.get("/me");
+      if (!r.director) session.clear();
+    }
+  } catch (e) { toastErr(e); }
   window.addEventListener("hashchange", route);
+  window.addEventListener("studio:logout", () => { toast("Sessão expirada. Entre de novo na sua sala.", "err"); ctx.go("#/office"); });
+  $("#hud").addEventListener("click", (e) => { if (e.target.closest("[data-logout]")) ctx.logout("Sala trancada. Até logo!"); });
   route();
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     navigator.serviceWorker.register("sw.js").catch(() => {});
