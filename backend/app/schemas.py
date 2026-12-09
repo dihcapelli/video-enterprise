@@ -1,0 +1,379 @@
+"""Contratos da API (Pydantic). Mantêm a interface desacoplada do ORM."""
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+Priority = Literal["low", "medium", "high", "critical"]
+ChannelStatus = Literal["planning", "active", "paused", "archived"]
+Module = Literal["production", "finance", "marketing", "data", "ops"]
+MetricKind = Literal["number", "currency", "percent"]
+
+
+class ORM(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---------- Diretores / XP ----------
+class LevelInfo(BaseModel):
+    level: int
+    xp: int
+    level_floor_xp: int
+    next_level_xp: int
+    progress: float  # 0..1 dentro do level atual
+
+
+class DirectorIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    title: str = Field(default="Diretor", max_length=80)
+    color: str = Field(default="#3b82f6", pattern=r"^#[0-9a-fA-F]{6}$")
+    sprite: str = Field(default="classic", max_length=20)
+    slot: int | None = Field(default=None, ge=1, le=3)
+
+
+class DirectorPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    title: str | None = Field(default=None, max_length=80)
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    sprite: str | None = Field(default=None, max_length=20)
+
+
+class DirectorOut(ORM):
+    id: int
+    name: str
+    title: str
+    color: str
+    sprite: str
+    slot: int
+    created_at: datetime
+    level: LevelInfo | None = None
+
+
+class XpEventOut(ORM):
+    id: int
+    director_id: int
+    amount: int
+    source: str
+    ref: str
+    description: str
+    created_at: datetime
+
+
+# ---------- Pipelines ----------
+class StageIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    sla_days: int = Field(default=3, ge=0, le=365)
+    xp_reward: int = Field(default=10, ge=0, le=10000)
+    position: int | None = None
+
+
+class StagePatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    sla_days: int | None = Field(default=None, ge=0, le=365)
+    xp_reward: int | None = Field(default=None, ge=0, le=10000)
+
+
+class StageOut(ORM):
+    id: int
+    pipeline_id: int
+    name: str
+    position: int
+    sla_days: int
+    xp_reward: int
+
+
+class PipelineIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    description: str = ""
+    stages: list[StageIn] = Field(default_factory=list)
+    clone_from: int | None = None  # copia as etapas de outro pipeline
+
+
+class PipelinePatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    description: str | None = None
+
+
+class PipelineOut(ORM):
+    id: int
+    name: str
+    description: str
+    is_default: bool
+    stages: list[StageOut]
+    channel_ids: list[int] = Field(default_factory=list)
+
+
+class ReorderIn(BaseModel):
+    stage_ids: list[int]
+
+
+class AssignPipelineIn(BaseModel):
+    pipeline_id: int | None  # None = volta para o pipeline padrão
+
+
+# ---------- Canais ----------
+def _norm_tags(v):
+    if v is None:
+        return v
+    if isinstance(v, str):
+        v = v.split(",")
+    seen, out = set(), []
+    for t in v:
+        t = str(t).strip().lower()
+        if t and t not in seen:
+            seen.add(t)
+            out.append(t)
+    return out
+
+
+class ChannelIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    platform: str = Field(default="youtube", max_length=30)
+    niche: str = Field(default="", max_length=60)
+    status: ChannelStatus = "active"
+    priority: Priority = "medium"
+    tags: list[str] = Field(default_factory=list)
+    notes: str = ""
+    director_id: int | None = None
+    pipeline_id: int | None = None
+
+    _tags = field_validator("tags", mode="before")(_norm_tags)
+
+
+class ChannelPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    platform: str | None = Field(default=None, max_length=30)
+    niche: str | None = Field(default=None, max_length=60)
+    status: ChannelStatus | None = None
+    priority: Priority | None = None
+    tags: list[str] | None = None
+    notes: str | None = None
+    director_id: int | None = None
+
+    _tags = field_validator("tags", mode="before")(_norm_tags)
+
+
+class ChannelOut(BaseModel):
+    id: int
+    name: str
+    platform: str
+    niche: str
+    status: str
+    priority: str
+    tags: list[str]
+    notes: str
+    director_id: int | None
+    pipeline_id: int | None
+    effective_pipeline_id: int | None
+    effective_pipeline_name: str | None
+    uses_custom_pipeline: bool
+    active_items: int = 0
+    done_items: int = 0
+    alerts: int = 0
+    worst_alert: str | None = None
+    created_at: datetime
+
+
+# ---------- Produção ----------
+class ItemIn(BaseModel):
+    channel_id: int
+    title: str = Field(min_length=1, max_length=160)
+    description: str = ""
+    director_id: int | None = None
+    priority: Priority = "medium"
+    due_date: date | None = None
+    stage_id: int | None = None
+
+
+class ItemPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=160)
+    description: str | None = None
+    director_id: int | None = None
+    priority: Priority | None = None
+    due_date: date | None = None
+
+
+class BlockIn(BaseModel):
+    reason: str = Field(default="", max_length=200)
+
+
+class MoveIn(BaseModel):
+    stage_id: int
+
+
+class ItemOut(ORM):
+    id: int
+    channel_id: int
+    stage_id: int | None
+    title: str
+    description: str
+    director_id: int | None
+    priority: str
+    due_date: date | None
+    blocked: bool
+    blocked_reason: str
+    status: str
+    stage_entered_at: datetime
+    created_at: datetime
+    completed_at: datetime | None
+    alerts: list[dict] = Field(default_factory=list)
+
+
+class AdvanceOut(BaseModel):
+    item: ItemOut
+    xp_awarded: int
+    director: DirectorOut | None = None
+    level_up: bool = False
+
+
+# ---------- Tarefas ----------
+class TaskIn(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    description: str = ""
+    module: Module = "ops"
+    director_id: int | None = None
+    channel_id: int | None = None
+    priority: Priority = "medium"
+    xp: int | None = Field(default=None, ge=0, le=10000)
+    due_date: date | None = None
+
+
+class TaskPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=160)
+    description: str | None = None
+    module: Module | None = None
+    director_id: int | None = None
+    channel_id: int | None = None
+    priority: Priority | None = None
+    xp: int | None = Field(default=None, ge=0, le=10000)
+    due_date: date | None = None
+
+
+class TaskOut(ORM):
+    id: int
+    title: str
+    description: str
+    module: str
+    director_id: int | None
+    channel_id: int | None
+    priority: str
+    xp: int | None
+    effective_xp: int = 0
+    due_date: date | None
+    status: str
+    created_at: datetime
+    completed_at: datetime | None
+    completed_by: int | None
+
+
+class CompleteOut(BaseModel):
+    task: TaskOut
+    xp_awarded: int
+    director: DirectorOut | None = None
+    level_up: bool = False
+
+
+# ---------- Financeiro ----------
+class FinanceIn(BaseModel):
+    date: date
+    kind: Literal["income", "expense"]
+    category: str = Field(default="geral", max_length=60)
+    amount: float = Field(gt=0)
+    description: str = Field(default="", max_length=200)
+    channel_id: int | None = None
+    director_id: int | None = None
+
+
+class FinanceOut(ORM):
+    id: int
+    date: date
+    kind: str
+    category: str
+    amount: float
+    description: str
+    channel_id: int | None
+    director_id: int | None
+
+
+# ---------- Notas ----------
+class NoteIn(BaseModel):
+    module: Module
+    content: str = Field(min_length=1, max_length=4000)
+    pinned: bool = False
+
+
+class NoteOut(ORM):
+    id: int
+    module: str
+    content: str
+    director_id: int | None
+    pinned: bool
+    created_at: datetime
+
+
+# ---------- KPIs / Foto do Dia X ----------
+class MetricIn(BaseModel):
+    key: str = Field(min_length=1, max_length=40, pattern=r"^[a-z0-9_]+$")
+    label: str = Field(min_length=1, max_length=60)
+    unit: str = Field(default="", max_length=10)
+    kind: MetricKind = "number"
+    position: int | None = None
+    active: bool = True
+
+
+class MetricPatch(BaseModel):
+    label: str | None = Field(default=None, min_length=1, max_length=60)
+    unit: str | None = Field(default=None, max_length=10)
+    kind: MetricKind | None = None
+    position: int | None = None
+    active: bool | None = None
+
+
+class MetricOut(ORM):
+    id: int
+    key: str
+    label: str
+    unit: str
+    kind: str
+    position: int
+    active: bool
+
+
+class SnapshotIn(BaseModel):
+    date: date
+    channel_id: int | None = None  # None = escopo global
+    values: dict[str, float | None]  # metric_key -> valor (None/ausente = não informado)
+    notes: str = ""
+
+
+class SnapshotOut(BaseModel):
+    id: int
+    date: date
+    channel_id: int | None
+    scope_label: str
+    notes: str
+    director_id: int | None
+    values: dict[str, float]
+    deltas: dict[str, float] = Field(default_factory=dict)  # vs. foto anterior do mesmo escopo
+    created_at: datetime
+
+
+# ---------- Configurações ----------
+class SettingsOut(BaseModel):
+    task_xp_default: int
+    level_base_xp: int
+    level_growth: float
+    stall_days: int
+    due_soon_days: int
+    currency: str
+
+
+class SettingsPatch(BaseModel):
+    task_xp_default: int | None = Field(default=None, ge=0, le=10000)
+    level_base_xp: int | None = Field(default=None, ge=10, le=100000)
+    level_growth: float | None = Field(default=None, ge=1.0, le=3.0)
+    stall_days: int | None = Field(default=None, ge=1, le=365)
+    due_soon_days: int | None = Field(default=None, ge=0, le=60)
+    currency: str | None = Field(default=None, max_length=5)

@@ -1,2 +1,143 @@
-# video-enterprise
-Complete and automated video production company structure
+# Studio 16-bit · Centro de operação
+
+Sistema web local para operar canais e perfis próprios, com estética **16 bits**.
+O foco é produtividade e gestão. A única coisa "de jogo" é **XP e Level**: concluir
+tarefas e etapas de produção dá XP, e o level mostra o volume de entregas.
+
+- **Até 3 diretores**, cada um com personagem e **Sala do Diretor**.
+- **Produção**: canais/perfis (nicho, status, responsável, prioridade, tags), um **pipeline padrão** compartilhado e **pipelines específicos** por canal, kanban e avisos de itens parados, atrasados ou bloqueados.
+- **Gerencial** (pela Sala do Diretor): Financeiro, Marketing, Dados/KPIs, Operações e Ajustes.
+- **Foto do Dia X**: registro manual e datado de métricas configuráveis, com histórico, variação e gráfico de evolução.
+
+Arquitetura detalhada: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+---
+
+## 1. Rodar em localhost
+
+Requisito: **Python 3.11+**.
+
+```bash
+git clone <este-repo> && cd video-enterprise
+```
+
+```bash
+python -m venv .venv
+```
+
+```bash
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+```
+
+```bash
+pip install -r requirements.txt
+```
+
+```bash
+python run.py
+```
+
+Abra **http://localhost:8000**.
+
+1. Na tela **Selecione sua sala**, crie um diretor (nome, cor e visual).
+2. Você cai na **Sala do Diretor**. O menu leva a Produção, Canais, Pipelines, Financeiro, Marketing, Dados/KPIs, Operações e Ajustes.
+3. Na primeira execução são criados o pipeline padrão, as métricas da Foto do Dia e alguns canais e itens de exemplo (para desligar: `SEED_DEMO=0`).
+
+O banco fica em `data/studio.db`. Para começar do zero, apague esse arquivo.
+A documentação interativa da API fica em **http://localhost:8000/api/docs**.
+
+### Variáveis de ambiente
+| Variável | Padrão | Uso |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///data/studio.db` | Ex.: `postgresql+psycopg://user:pass@host/db` |
+| `HOST` / `PORT` | `127.0.0.1` / `8000` | Use `HOST=0.0.0.0` para acessar de outros aparelhos na rede |
+| `RELOAD` | `0` | `1` = recarrega ao editar o código |
+| `SEED_DEMO` | `1` | Dados de exemplo na primeira execução |
+| `CORS_ORIGINS` | `capacitor://localhost,http://localhost` | Origens liberadas para um frontend separado |
+| `SERVE_FRONTEND` | `1` | `0` = só a API (frontend hospedado em outro lugar) |
+
+### Testes
+```bash
+pip install -r requirements-dev.txt
+```
+
+```bash
+python -m pytest backend/tests -q
+```
+
+### Acesso pela rede local (3 diretores em máquinas diferentes)
+```bash
+HOST=0.0.0.0 python run.py
+```
+Cada diretor abre `http://IP-DA-MÁQUINA:8000` e escolhe a própria sala. A sala escolhida fica salva naquele navegador.
+
+---
+
+## 2. Como funciona o XP
+- **Tarefa concluída** → XP da tarefa (ou o padrão de Ajustes, 20).
+- **Etapa de produção concluída** (botão "▶ Concluir" no quadro) → XP da etapa, definido no pipeline. Vale **uma vez por item e etapa**: voltar uma etapa e avançar de novo não duplica o XP. Arrastar o card só reposiciona e não dá XP.
+- **Reabrir uma tarefa** estorna o XP (o histórico continua registrado).
+- **Curva de level**: o level 1→2 custa 100 XP e cada level seguinte custa 25% a mais. Os dois valores são configuráveis em Ajustes, que também mostra a tabela da curva.
+
+---
+
+## 3. Deploy em domínio próprio
+
+A aplicação é um único processo (API + frontend estático). Caminho recomendado:
+
+1. **Banco**: crie um PostgreSQL gerenciado, instale o driver (`pip install "psycopg[binary]"`) e defina `DATABASE_URL=postgresql+psycopg://...`. As tabelas são criadas na inicialização. Para evoluções de schema em produção, adote **Alembic** (os modelos já estão prontos para isso).
+2. **Container**: o `Dockerfile` incluso gera a imagem:
+   ```bash
+   docker build -t studio16 .
+   ```
+   ```bash
+   docker run -p 8000:8000 -e DATABASE_URL=... studio16
+   ```
+   Serve em Fly.io, Render, Railway, uma VPS com Docker etc.
+3. **HTTPS + domínio**: aponte o DNS (`studio.seudominio.com`) e coloque um proxy com TLS na frente (Caddy, Nginx + Let's Encrypt, ou o TLS da própria plataforma). Exemplo com Caddy:
+   ```
+   studio.seudominio.com {
+       reverse_proxy 127.0.0.1:8000
+   }
+   ```
+4. **Autenticação (obrigatória online)**: hoje a sala é escolhida pelo cabeçalho `X-Director-Id`, o que só é adequado para uso local. Antes de expor na internet, troque `backend/app/api/deps.py::current_director` por login (ex.: usuário/senha por diretor + JWT ou cookie de sessão) e proteja as rotas com essa dependência. Os serviços não precisam mudar.
+5. **Backups**: snapshots diários do PostgreSQL. Em SQLite, basta copiar `data/studio.db`.
+
+---
+
+## 4. Port para iOS e Android
+
+O frontend não tem build e só fala com o backend por `frontend/js/api.js`. A URL base da API vem de `window.STUDIO_API_BASE`, da tela **Ajustes → Conexão** ou da mesma origem. A interface já é responsiva (navegação inferior no celular, áreas seguras, alvos de toque grandes).
+
+**Fase 1 — PWA (sem loja):** com o sistema no domínio em HTTPS, abra no celular e use "Adicionar à tela inicial". O `manifest.webmanifest` e o `sw.js` já estão prontos: o app abre em tela cheia e o "shell" fica em cache.
+
+**Fase 2 — Lojas com Capacitor:**
+```bash
+npm i @capacitor/core @capacitor/cli @capacitor/ios @capacitor/android
+```
+
+```bash
+npx cap init Studio16 com.seudominio.studio16 --web-dir=frontend
+```
+
+```bash
+npx cap add ios && npx cap add android
+```
+- Em `frontend/index.html`, defina `<script>window.STUDIO_API_BASE="https://studio.seudominio.com"</script>` antes do `app.js` (ou configure na tela Ajustes).
+- Mantenha `capacitor://localhost` (iOS) e `http://localhost` (Android) em `CORS_ORIGINS`.
+- Gere ícones PNG (1024px) a partir de `frontend/icons/icon.svg` com `@capacitor/assets`.
+- `npx cap open ios` (Xcode) / `npx cap open android` (Android Studio) para compilar e publicar.
+
+**Fase 3 (opcional):** notificações push para avisos críticos (`@capacitor/push-notifications` + um endpoint de envio) e cache offline de leitura.
+
+---
+
+## Estrutura
+```
+backend/app/        API FastAPI (rotas → serviços → repositórios → modelos)
+backend/tests/      testes pytest
+frontend/           SPA 16-bit (HTML/CSS/JS), PWA
+docs/               arquitetura
+run.py              inicia o servidor
+Dockerfile          imagem de produção
+```

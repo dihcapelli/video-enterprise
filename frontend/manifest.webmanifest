@@ -1,0 +1,14 @@
+{
+  "name": "Studio 16-bit — Centro de Operação",
+  "short_name": "Studio16",
+  "description": "Centro de operação e produtividade para canais e perfis.",
+  "start_url": "./#/room",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d1220",
+  "theme_color": "#141b2d",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

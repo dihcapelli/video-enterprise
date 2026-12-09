@@ -1,0 +1,90 @@
+"""Repositórios por agregado."""
+from __future__ import annotations
+
+from sqlalchemy import func, select
+
+from .. import models as m
+from .base import Repository
+
+
+class DirectorRepo(Repository[m.Director]):
+    model = m.Director
+
+
+class XpRepo(Repository[m.XpEvent]):
+    model = m.XpEvent
+
+    def total_for(self, director_id: int) -> int:
+        stmt = select(func.coalesce(func.sum(m.XpEvent.amount), 0)).where(
+            m.XpEvent.director_id == director_id
+        )
+        return int(self.session.scalar(stmt) or 0)
+
+    def recent(self, director_id: int, limit: int = 10) -> list[m.XpEvent]:
+        stmt = (
+            select(m.XpEvent)
+            .where(m.XpEvent.director_id == director_id)
+            .order_by(m.XpEvent.created_at.desc(), m.XpEvent.id.desc())
+            .limit(limit)
+        )
+        return list(self.session.scalars(stmt))
+
+
+class PipelineRepo(Repository[m.Pipeline]):
+    model = m.Pipeline
+
+    def default(self) -> m.Pipeline | None:
+        return self.first(m.Pipeline.is_default.is_(True))
+
+
+class StageRepo(Repository[m.PipelineStage]):
+    model = m.PipelineStage
+
+
+class ChannelRepo(Repository[m.Channel]):
+    model = m.Channel
+
+
+class ItemRepo(Repository[m.ProductionItem]):
+    model = m.ProductionItem
+
+
+class TaskRepo(Repository[m.Task]):
+    model = m.Task
+
+
+class FinanceRepo(Repository[m.FinanceEntry]):
+    model = m.FinanceEntry
+
+
+class NoteRepo(Repository[m.Note]):
+    model = m.Note
+
+
+class MetricRepo(Repository[m.MetricDefinition]):
+    model = m.MetricDefinition
+
+
+class SnapshotRepo(Repository[m.Snapshot]):
+    model = m.Snapshot
+
+
+class SettingRepo(Repository[m.AppSetting]):
+    model = m.AppSetting
+
+
+__all__ = [
+    "Repository",
+    "DirectorRepo",
+    "XpRepo",
+    "PipelineRepo",
+    "StageRepo",
+    "ChannelRepo",
+    "ItemRepo",
+    "TaskRepo",
+    "FinanceRepo",
+    "NoteRepo",
+    "MetricRepo",
+    "SnapshotRepo",
+    "SettingRepo",
+]

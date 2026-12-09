@@ -1,0 +1,85 @@
+# Arquitetura — Studio 16-bit
+
+## Stack
+| Camada | Escolha | Motivo |
+|---|---|---|
+| API | **FastAPI** + Uvicorn | Leve, tipada, docs automáticas (`/api/docs`), fácil de subir em qualquer host |
+| Persistência | **SQLAlchemy 2** + SQLite | Um arquivo local; trocar para PostgreSQL = mudar `DATABASE_URL` |
+| Interface | HTML + CSS + **JS puro (ES modules)**, sem build | Roda em qualquer navegador/WebView; empacotável como PWA ou Capacitor |
+| Gráficos / pixel art | Canvas e SVG gerados por código | Zero assets binários, nítido em qualquer densidade de tela |
+
+## Camadas
+```
+frontend (SPA)  ──HTTP/JSON──▶  api/ (rotas FastAPI, só tradução HTTP)
+                                   │
+                                   ▼
+                               services/ (regras de negócio: XP, pipelines, alertas, KPIs)
+                                   │
+                                   ▼
+                               repositories/ (único ponto que fala com o ORM)
+                                   │
+                                   ▼
+                               models.py (SQLAlchemy) → SQLite | PostgreSQL
+```
+- **Serviços não conhecem HTTP**: recebem uma `Session` e levantam `DomainError` (`NotFound`, `Conflict`, `Invalid`), que a API traduz em 404/409/422.
+- **Schemas Pydantic** (`schemas.py`) são o contrato da API, independentes do ORM.
+- **Identidade**: `api/deps.py::current_director` lê o cabeçalho `X-Director-Id`. Para o modo online, troque por validação de token (JWT/sessão) — nenhum serviço muda.
+
+## Estrutura de pastas
+```
+backend/app/
+  main.py            app FastAPI, CORS, seed, montagem do frontend
+  config.py          variáveis de ambiente
+  db.py              engine/sessão
+  models.py          modelo de dados
+  schemas.py         contratos da API
+  repositories/      acesso a dados
+  services/          xp, directors, pipelines, channels, production, tasks,
+                     alerts, finance (+notas), kpis (Foto do Dia X), room, settings, seed
+  api/               core.py (diretores, sala, ajustes, alertas)
+                     production.py (canais, pipelines, itens)
+                     management.py (tarefas, financeiro, notas, KPIs, snapshots)
+backend/tests/       pytest (regras de XP, pipelines, alertas, snapshots)
+frontend/
+  index.html, manifest.webmanifest, sw.js, icons/
+  css/app.css        tema 16-bit responsivo
+  js/app.js          roteador por hash + HUD
+  js/api.js          cliente HTTP (base configurável p/ app mobile)
+  js/ui.js           modal, toast, formulários, formatação
+  js/sprites.js      personagens e ícones pixel art (SVG)
+  js/pixelchart.js   gráficos em canvas
+  js/views/          select, room, production, channels, pipelines, module, data, settings, shared
+```
+
+## Modelo de dados
+| Tabela | Papel |
+|---|---|
+| `directors` | até 3; `slot` 1..3 = Sala do Diretor; cor e visual do personagem |
+| `xp_events` | livro-razão de XP (ganhos e estornos). Total/level são derivados daqui |
+| `pipelines` / `pipeline_stages` | um `is_default` + específicos; etapa tem `sla_days` e `xp_reward` |
+| `channels` | canal/perfil: plataforma, nicho, status, prioridade, tags, responsável; `pipeline_id` nulo = usa o padrão |
+| `production_items` | conteúdo percorrendo o pipeline: etapa atual, prazo, bloqueio, `stage_entered_at` |
+| `tasks` | tarefas por módulo (produção, financeiro, marketing, dados, operações) com XP próprio ou padrão |
+| `finance_entries` | receitas/despesas por data, categoria e canal |
+| `notes` | quadro de notas por módulo |
+| `metric_definitions` | campos configuráveis da Foto do Dia X |
+| `snapshots` / `snapshot_values` | Foto do Dia X: (data, escopo) único; escopo = global ou canal |
+| `app_settings` | XP padrão, curva de level, limites de alerta, moeda |
+
+## Regras principais
+- **XP / Level**: concluir tarefa → XP da tarefa (ou padrão). Concluir etapa de um item → `xp_reward` da etapa, **uma vez por item+etapa** (voltar e reavançar não duplica). Reabrir tarefa gera estorno. Curva: o level L→L+1 custa `base × growth^(L-1)` (padrão 100 e 1.25).
+- **Pipelines**: criar específico para um canal copia o pipeline efetivo atual. Ao trocar o pipeline de um canal, os itens são remapeados para a etapa de mesma posição. Remover etapa move os itens para a anterior. O padrão não pode ser excluído.
+- **Alertas** (calculados, não armazenados): bloqueado e prazo vencido = crítico; prazo próximo, SLA da etapa estourado e item parado = atenção; canal ativo sem produção e tarefa vencendo = info.
+- **Foto do Dia X**: salvar para uma data+escopo já existente substitui o registro; deltas são calculados contra a foto anterior do mesmo escopo.
+
+## Telas / rotas
+| Rota | Tela |
+|---|---|
+| `#/select` | Seleção de sala/diretor (criar, editar, excluir) |
+| `#/room` | Sala do Diretor: nível, menu transversal, avisos, minhas tarefas/itens, histórico de XP |
+| `#/production/:canal` | Kanban do canal no pipeline efetivo |
+| `#/channels`, `#/channels/:id` | Lista com filtros; ficha, pipeline e tarefas do canal |
+| `#/pipelines`, `#/pipelines/:id` | Pipelines; editor de etapas (nome, SLA, XP, ordem) |
+| `#/module/finance` · `marketing` · `ops` | Módulos transversais (tarefas + notas; financeiro com lançamentos e resumo) |
+| `#/data` | KPIs, Foto do Dia X, evolução, registros e métricas |
+| `#/settings` | XP, curva de level, alertas, URL da API |
