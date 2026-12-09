@@ -21,9 +21,10 @@ frontend (SPA)  ──HTTP/JSON──▶  api/ (rotas FastAPI, só tradução HT
                                    ▼
                                models.py (SQLAlchemy) → SQLite | PostgreSQL
 ```
-- **Serviços não conhecem HTTP**: recebem uma `Session` e levantam `DomainError` (`NotFound`, `Conflict`, `Invalid`), que a API traduz em 404/409/422.
+- **Serviços não conhecem HTTP**: recebem uma `Session` e levantam `DomainError` (`NotFound`, `Conflict`, `Invalid`, `Unauthorized`, `Forbidden`), que a API traduz em 404/409/422/401/403.
 - **Schemas Pydantic** (`schemas.py`) são o contrato da API, independentes do ORM.
-- **Identidade**: `api/deps.py::current_director` lê o cabeçalho `X-Director-Id`. Para o modo online, troque por validação de token (JWT/sessão) — nenhum serviço muda.
+- **Identidade**: `services/auth.py` guarda senhas com PBKDF2-SHA256 e emite tokens `id.expiração.hmac` (segredo em `STUDIO_SECRET` ou gerado no banco; o hash da senha entra na assinatura, então trocar a senha invalida tokens). `api/deps.py` lê `Authorization: Bearer`: `Actor` (opcional) e `Me` (exige login). Rotas públicas: `/office`, `/auth/*`, `GET/POST /directors`, `GET /settings`, `/health`, `/xp/curve`, `/me`; os demais routers são montados com `require_login`. Tentativas de senha erradas são limitadas por diretor.
+- **Permissões** (`services/permissions.py`): todos veem tudo; edita quem for responsável pelo time (`channel.director_id`; time sem responsável é livre). O diretor atribuído a um item/tarefa pode trabalhar nele, mas não reatribuir, trocar de time nem excluir. Registros sem time pertencem a quem criou (`tasks.created_by`, lançamento, nota) ou ao atribuído. Globais (métricas, ajustes, motor LLM, pipeline padrão) são de qualquer diretor logado. A API devolve `can_edit` em times, itens, tarefas e agentes para a interface esconder os controles; `Forbidden` (403) diz quem pode editar.
 
 ## Estrutura de pastas
 ```
@@ -91,7 +92,7 @@ frontend/
 ## Telas / rotas
 | Rota | Tela |
 |---|---|
-| `#/select` | Seleção de sala/diretor (criar, editar, excluir) |
+| `#/office` | Tela inicial: escritório visto de cima (salas trancadas por senha, salão com os times, painel do dia, atividade) |
 | `#/room` | Sala do Diretor: nível, menu transversal, avisos, minhas tarefas/itens, histórico de XP |
 | `#/production/:canal` | Kanban do canal no pipeline efetivo |
 | `#/channels`, `#/channels/:id` | Times com filtro por plataforma; painel do departamento com um bloco por plataforma (produção, tarefas, KPIs) |
@@ -101,3 +102,8 @@ frontend/
 | `#/module/finance` · `marketing` · `ops` | Módulos transversais (tarefas + notas; financeiro com lançamentos e resumo) |
 | `#/data` | KPIs, Foto do Dia X, evolução, registros e métricas |
 | `#/settings` | XP, curva de level, alertas, URL da API |
+
+## Personagens e toque
+- `frontend/js/avatar.js` monta o personagem (16x24 pixels, SVG) em camadas: cabelo de trás, cabeça, corpo/roupa, rosto, barba, cabelo da frente, acessório. A aparência é um JSON em `directors.appearance`, validado no servidor (`directors.clean_appearance`: chaves conhecidas, opções `[a-z0-9_]`, cores `#rrggbb`). Diretores antigos sem aparência são convertidos do visual clássico.
+- Toque: hover só em `@media (hover: hover)`; alvos ≥ 38px em `pointer: coarse`; modais viram folha no rodapé em telas estreitas; avisos não bloqueiam toques; o kanban arrasta só com mouse e no toque usa o botão ⇄ (mover sem XP).
+

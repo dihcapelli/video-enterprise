@@ -16,3 +16,11 @@ class Conflict(DomainError):
 
 class Invalid(DomainError):
     status = 422
+
+
+class Unauthorized(DomainError):
+    status = 401
+
+
+class Forbidden(DomainError):
+    status = 403

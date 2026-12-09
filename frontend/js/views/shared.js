@@ -8,6 +8,10 @@ export function directorOptions(ctx, emptyLabel = "— nenhum —") {
   return [["", emptyLabel], ...ctx.directors.map((d) => [d.id, d.name])];
 }
 
+/** Selo de "só visualização" para o que pertence a outro diretor. */
+export const lockBadge = (title = "Só o diretor responsável (ou quem ele atribuiu) pode editar") =>
+  `<span class="badge lock" title="${esc(title)}">🔒 leitura</span>`;
+
 // ---------- tarefas ----------
 export function taskForm(ctx, t = {}, channels = [], platforms = []) {
   return [
@@ -29,8 +33,9 @@ export function taskForm(ctx, t = {}, channels = [], platforms = []) {
 export function taskRow(t, ctx, { showModule = false, platforms = null } = {}) {
   const pf = platforms && t.platform_id ? platforms.find((p) => p.id === t.platform_id) : null;
   const overdue = t.status === "open" && t.due_date && t.due_date < new Date().toISOString().slice(0, 10);
+  const ro = t.can_edit === false;
   return `<li data-task="${t.id}">
-    ${t.status === "done"
+    ${ro ? `<span class="lock-ico" title="Somente leitura">🔒</span>` : t.status === "done"
       ? `<button class="btn sm" data-task-reopen="${t.id}" title="Reabrir (estorna XP)">↺</button>`
       : `<button class="btn sm primary" data-task-done="${t.id}" title="Concluir (+${t.effective_xp} XP)">✓</button>`}
     <div class="grow">
@@ -40,7 +45,7 @@ export function taskRow(t, ctx, { showModule = false, platforms = null } = {}) {
     </div>
     ${prioBadge(t.priority)}
     <span class="badge" title="XP ao concluir">${t.effective_xp} XP</span>
-    <button class="btn sm ghost" data-task-edit="${t.id}" aria-label="Editar">✎</button>
+    ${ro ? "" : `<button class="btn sm ghost" data-task-edit="${t.id}" aria-label="Editar">✎</button>`}
   </li>`;
 }
 

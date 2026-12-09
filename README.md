@@ -4,7 +4,10 @@ Sistema web local para operar canais e perfis próprios, com estética **16 bits
 O foco é produtividade e gestão. A única coisa "de jogo" é **XP e Level**: concluir
 tarefas e etapas de produção dá XP, e o level mostra o volume de entregas.
 
-- **Até 3 diretores**, cada um com personagem e **Sala do Diretor**.
+- **Escritório** como tela inicial: vista de cima com as salas dos diretores (trancadas por senha) e os times trabalhando no salão.
+- **Até 3 diretores**, cada um com **personagem customizável** (corpo, pele, cabelo e cor, olhos e cor, boca, barba, roupa superior/inferior e cores, calçado, acessório) e **Sala do Diretor**.
+- **Permissões**: todos veem tudo; só o diretor responsável pelo time (ou quem ele atribuiu a um item/tarefa) edita.
+- Funciona por **toque** no celular/tablet (botões grandes, modais em folha, mover cards sem arrastar).
 - **Canais = times/departamentos**: cada canal é um departamento completo que opera em **várias plataformas** (YouTube, TikTok, Instagram...). A ficha do time mostra num único painel, separado por plataforma, a produção, as tarefas, os KPIs e os avisos, além dos agentes ligados ao time.
 - **TI & IA › Orquestrador**: motor LLM híbrido (**Ollama local** ou **API compatível com OpenAI**), arquiteto que transforma uma demanda escrita num agente estruturado, e executor com loop de passos, ferramentas de um catálogo fechado e log de cada etapa.
 - **TI & IA**: hub de robôs, agentes de IA (Claude), webhooks e scripts que os diretores criam, configuram, conectam a um time/plataforma, executam e acompanham pelo histórico.
@@ -62,8 +65,8 @@ python run.py
 
 Abra **http://localhost:8000**.
 
-1. Na tela **Selecione sua sala**, crie um diretor (nome, cor e visual).
-2. Você cai na **Sala do Diretor**. O menu leva a Produção, Canais, Pipelines, Financeiro, Marketing, Dados/KPIs, Operações e Ajustes.
+1. No **Escritório**, toque numa sala vazia (**+ Contratar diretor**), defina nome, senha e monte o personagem.
+2. Você cai na **Sala do Diretor**. Para trocar de diretor, use **Sair** (trava a sala) e toque na sala do outro, que pede a senha dele. O menu leva a Produção, Canais, Pipelines, Financeiro, Marketing, Dados/KPIs, Operações e Ajustes.
 3. Na primeira execução são criados o pipeline padrão, as métricas da Foto do Dia e alguns canais e itens de exemplo (para desligar: `SEED_DEMO=0`).
 
 O banco fica em `data/studio.db`. Para começar do zero, apague esse arquivo.
@@ -81,6 +84,8 @@ A documentação interativa da API fica em **http://localhost:8000/api/docs**.
 | `ANTHROPIC_API_KEY` | — | Chave para os agentes de IA. Alternativa sem chave: `ant auth login` no computador que roda o Studio. Cada agente pode usar outra variável (campo "Variável da chave de API") |
 | `AGENT_SCHEDULER` | `1` | `0` = desliga a execução automática de agentes com intervalo |
 | `LLM_MODE`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `LLM_API_BASE_URL`, `LLM_API_MODEL`, `LLM_API_KEY`... | ver `.env.example` | Motor LLM do orquestrador (também ajustável na tela) |
+| `STUDIO_SECRET` | gerado e guardado no banco | Chave que assina os tokens de login. Defina no `.env` em produção (texto longo e aleatório) |
+| `SESSION_DAYS` | `30` | Validade do login em cada aparelho |
 | `ALLOW_SCRIPT_AGENTS` | `0` | `1` = permite agentes do tipo Script (só arquivos da pasta `agents/scripts`) |
 
 ### TI & IA (agentes)
@@ -143,7 +148,7 @@ TEST_DATABASE_URL=postgresql://postgres@localhost:5432/studio_test python -m pyt
 ```bash
 HOST=0.0.0.0 python run.py
 ```
-Cada diretor abre `http://IP-DA-MÁQUINA:8000` e escolhe a própria sala. A sala escolhida fica salva naquele navegador.
+Cada diretor abre `http://IP-DA-MÁQUINA:8000`, toca na própria sala e digita a senha. O login fica salvo naquele navegador até sair ou trocar a senha.
 
 ---
 
@@ -174,7 +179,7 @@ A aplicação é um único processo (API + frontend estático). Caminho recomend
        reverse_proxy 127.0.0.1:8000
    }
    ```
-4. **Autenticação (obrigatória online)**: hoje a sala é escolhida pelo cabeçalho `X-Director-Id`, o que só é adequado para uso local. Antes de expor na internet, troque `backend/app/api/deps.py::current_director` por login (ex.: usuário/senha por diretor + JWT ou cookie de sessão) e proteja as rotas com essa dependência. Os serviços não precisam mudar.
+4. **Autenticação**: cada diretor entra com senha (PBKDF2) e recebe um token assinado (`Authorization: Bearer`). Online, defina `STUDIO_SECRET` e sirva só por HTTPS. O escritório (nomes e contagens) é público; todo o resto exige login. Trocar a senha derruba as sessões antigas.
 5. **Backups**: snapshots diários do PostgreSQL. Em SQLite, basta copiar `data/studio.db`.
 
 ---

@@ -31,6 +31,8 @@ class DirectorIn(BaseModel):
     color: str = Field(default="#3b82f6", pattern=r"^#[0-9a-fA-F]{6}$")
     sprite: str = Field(default="classic", max_length=20)
     slot: int | None = Field(default=None, ge=1, le=3)
+    appearance: dict = Field(default_factory=dict)
+    password: str = Field(min_length=4, max_length=128)
 
 
 class DirectorPatch(BaseModel):
@@ -38,6 +40,7 @@ class DirectorPatch(BaseModel):
     title: str | None = Field(default=None, max_length=80)
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     sprite: str | None = Field(default=None, max_length=20)
+    appearance: dict | None = None
 
 
 class DirectorOut(ORM):
@@ -47,6 +50,8 @@ class DirectorOut(ORM):
     color: str
     sprite: str
     slot: int
+    appearance: dict = Field(default_factory=dict)
+    has_password: bool = True
     created_at: datetime
     level: LevelInfo | None = None
 
@@ -205,6 +210,7 @@ class ChannelOut(BaseModel):
     worst_alert: str | None = None
     platforms: list[PlatformOut] = Field(default_factory=list)
     created_at: datetime
+    can_edit: bool = False
 
 
 # ---------- Produção ----------
@@ -253,6 +259,7 @@ class ItemOut(ORM):
     created_at: datetime
     completed_at: datetime | None
     alerts: list[dict] = Field(default_factory=list)
+    can_edit: bool = False
 
 
 class AdvanceOut(BaseModel):
@@ -303,6 +310,8 @@ class TaskOut(ORM):
     created_at: datetime
     completed_at: datetime | None
     completed_by: int | None
+    created_by: int | None = None
+    can_edit: bool = False
 
 
 class CompleteOut(BaseModel):
@@ -497,3 +506,14 @@ class ArchitectIn(BaseModel):
     objetivo: str = Field(min_length=5, max_length=4000)
     mode: Literal["local", "api"] | None = None
     model: str | None = Field(default=None, max_length=120)
+
+
+# ---------------------------------------------------------------- login
+class LoginIn(BaseModel):
+    director_id: int
+    password: str = Field(min_length=1, max_length=128)
+
+
+class PasswordChangeIn(BaseModel):
+    current: str = Field(min_length=1, max_length=128)
+    new: str = Field(min_length=4, max_length=128)

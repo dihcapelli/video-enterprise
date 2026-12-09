@@ -1,66 +1,5 @@
-// Pixel art gerada por código (SVG): personagens dos diretores e ícones do menu.
+// Pixel art gerada por código (SVG): ícones do menu. Os personagens ficam em avatar.js.
 // Nada de assets binários: leve, nítido em qualquer densidade de tela e fácil de recolorir.
-
-const BODY = [
-  "...KKCWTTWCKK...",
-  "..KCCCWTTWCCCK..",
-  ".KCCCCWTTWCCCCK.",
-  ".KCCCCCTTCCCCCK.",
-  ".KSKCCCCCCCCKSK.",
-  "..KKDDDDDDDDKK..",
-  "...KDDDKKDDDK...",
-  "...KKKK..KKKK...",
-];
-
-const HEADS = {
-  classic: [
-    ".....KKKKKK.....",
-    "....KHHHHHHK....",
-    "...KHHHHHHHHK...",
-    "...KHSSSSSSHK...",
-    "...KSSESSESSK...",
-    "...KSSSSSSSSK...",
-    "...KSSSMMSSSK...",
-    "....KSSSSSSK....",
-  ],
-  cap: [
-    "....KKKKKKKK....",
-    "...KCCCCCCCCK...",
-    "..KDDDDDDDDDDK..",
-    "...KHSSSSSSHK...",
-    "...KSSESSESSK...",
-    "...KSSSSSSSSK...",
-    "...KSSSMMSSSK...",
-    "....KSSSSSSK....",
-  ],
-  long: [
-    "......KKKK......",
-    ".....KHHHHK.....",
-    "...KKHHHHHHKK...",
-    "..KHHSSSSSSHHK..",
-    "..KHSSESSESSHK..",
-    "..KHSSSSSSSSHK..",
-    "..KHSSSMMSSSHK..",
-    "..KHKSSSSSSKHK..",
-  ],
-  glasses: [
-    ".....KKKKKK.....",
-    "....KHHHHHHK....",
-    "...KHHHHHHHHK...",
-    "...KHSSSSSSHK...",
-    "...KKKKSSKKKK...",
-    "...KSKKSSKKSK...",
-    "...KSSSMMSSSK...",
-    "....KSSSSSSK....",
-  ],
-};
-export const SPRITES = Object.keys(HEADS);
-
-function shade(hex, f) {
-  const n = parseInt(hex.slice(1), 16);
-  const ch = (s) => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * f)));
-  return `#${[16, 8, 0].map((s) => ch(s).toString(16).padStart(2, "0")).join("")}`;
-}
 
 function matrixSvg(rows, palette) {
   const w = rows[0].length, h = rows.length;
@@ -77,14 +16,6 @@ function matrixSvg(rows, palette) {
     }
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${rects}</svg>`;
-}
-
-export function characterSvg(color = "#3b82f6", sprite = "classic") {
-  const rows = [...(HEADS[sprite] || HEADS.classic), ...BODY];
-  return matrixSvg(rows, {
-    K: "#000000", S: "#f1c27d", H: "#4a2f1b", E: "#000000", M: "#9c3d3d",
-    C: color, D: shade(color, 0.55), W: "#ffffff", T: "#f2c94c",
-  });
 }
 
 const ICON_PAL = {
@@ -113,6 +44,10 @@ const ICONS = {
           "..KAAK....", ".KAAK.....", "KAAK......", "KAK.......", "KK........"],
   robot:["....YY....", "....KK....", ".KKKKKKKK.", ".KAAAAAAK.", ".KABAABAK.",
          ".KAAAAAAK.", ".KAKKKKAK.", ".KKKKKKKK.", "..KAAAAK..", "..KK..KK.."],
+  office:["..KKKKKK..", "..KAAAAK..", "..KBABAK..", "..KAAAAK..", "KKKBABAKKK",
+          "KAKAAAAKAK", "KBKBABAKBK", "KAKAAAAKAK", "KAKAKKAKAK", "KKKKKKKKKK"],
+  power: ["....RR....", ".R..RR..R.", "R...RR...R", "R...RR...R", "R........R",
+          "R........R", ".R......R.", "..RRRRRR..", "..........", ".........."],
   camera:["..........", "...KKK....", "KKKKKKKKKK", "KAAKKKKAAK", "KAAKBBKAAK",
           "KAKBWBBKAK", "KAAKBBKAAK", "KAAAKKAAAK", "KKKKKKKKKK", ".........."],
 };

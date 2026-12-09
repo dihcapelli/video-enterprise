@@ -1,9 +1,14 @@
 from datetime import date, timedelta
 
+from conftest import login_as
 
-def mk_director(client, name="Ana", **kw):
-    r = client.post("/api/directors", json={"name": name, **kw})
+
+def mk_director(client, name="Ana", login=True, **kw):
+    """Cria um diretor e (por padrão) passa a usar a sessão dele."""
+    r = client.post("/api/directors", json={"name": name, "password": "senha123", **kw})
     assert r.status_code == 201, r.text
+    if login:
+        login_as(client, r.json()["id"])
     return r.json()
 
 
@@ -15,11 +20,12 @@ def mk_channel(client, **kw):
 
 
 def test_max_three_directors(client):
-    for i in range(3):
-        d = mk_director(client, f"D{i}")
-        assert d["slot"] == i + 1
+    # o diretor de teste ocupa a sala 1
+    for i in range(2):
+        d = mk_director(client, f"D{i}", login=False)
+        assert d["slot"] == i + 2
         assert d["level"]["level"] == 1
-    r = client.post("/api/directors", json={"name": "D4"})
+    r = client.post("/api/directors", json={"name": "D4", "password": "senha123"})
     assert r.status_code == 409
 
 
@@ -31,7 +37,8 @@ def test_channel_tags_and_filters(client):
     mk_channel(client, name="Canal B", niche="finanças", status="paused", tags=["money"])
     assert len(client.get("/api/channels", params={"tag": "docs"}).json()) == 1
     assert len(client.get("/api/channels", params={"niche": "finanças"}).json()) == 1
-    assert len(client.get("/api/channels", params={"director_id": d["id"]}).json()) == 1
+    # quem cria o time vira o responsável quando nenhum é informado
+    assert len(client.get("/api/channels", params={"director_id": d["id"]}).json()) == 2
     facets = client.get("/api/channels/facets").json()
     assert facets["niches"] == ["finanças", "história"]
 
@@ -45,17 +52,16 @@ def test_item_advance_awards_xp_once_and_completes(client):
     assert item["stage_id"] == stages[0]["id"]
     assert item["director_id"] == d["id"]  # herdado do canal
 
-    h = {"X-Director-Id": str(d["id"])}
-    r = client.post(f"/api/items/{item['id']}/advance", headers=h).json()
+    r = client.post(f"/api/items/{item['id']}/advance").json()
     assert r["xp_awarded"] == stages[0]["xp_reward"]
     # volta e avança de novo: sem XP duplicado
     client.post(f"/api/items/{item['id']}/back")
-    r = client.post(f"/api/items/{item['id']}/advance", headers=h).json()
+    r = client.post(f"/api/items/{item['id']}/advance").json()
     assert r["xp_awarded"] == 0
 
     total = stages[0]["xp_reward"]
     for st in stages[1:]:
-        r = client.post(f"/api/items/{item['id']}/advance", headers=h).json()
+        r = client.post(f"/api/items/{item['id']}/advance").json()
         total += st["xp_reward"]
     assert r["item"]["status"] == "done"
     assert r["director"]["level"]["xp"] == total
@@ -82,14 +88,13 @@ def test_task_complete_xp_and_reopen_reverses(client):
     client.patch("/api/settings", json={"task_xp_default": 40})
     t = client.post("/api/tasks", json={"title": "Fechar mês", "module": "finance"}).json()
     assert t["effective_xp"] == 40
-    h = {"X-Director-Id": str(d["id"])}
-    r = client.post(f"/api/tasks/{t['id']}/complete", headers=h).json()
+    r = client.post(f"/api/tasks/{t['id']}/complete").json()
     assert r["xp_awarded"] == 40 and r["director"]["level"]["xp"] == 40
-    assert client.post(f"/api/tasks/{t['id']}/complete", headers=h).status_code == 409
+    assert client.post(f"/api/tasks/{t['id']}/complete").status_code == 409
     client.post(f"/api/tasks/{t['id']}/reopen")
-    assert client.get("/api/directors").json()[0]["level"]["xp"] == 0
+    assert next(x for x in client.get("/api/directors").json() if x["id"] == d["id"])["level"]["xp"] == 0
     t2 = client.post("/api/tasks", json={"title": "Big", "xp": 150}).json()
-    r = client.post(f"/api/tasks/{t2['id']}/complete", headers=h).json()
+    r = client.post(f"/api/tasks/{t2['id']}/complete").json()
     assert r["level_up"] is True and r["director"]["level"]["level"] == 2
 
 

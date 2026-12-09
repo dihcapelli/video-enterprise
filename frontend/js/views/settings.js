@@ -1,5 +1,5 @@
 // Ajustes: XP por tarefa, curva de level, limites de alerta e conexão com a API.
-import { api } from "../api.js";
+import { api, session } from "../api.js";
 import { esc, formHtml, readForm, toast, toastErr } from "../ui.js";
 
 export async function render(el, _p, ctx) {
@@ -23,6 +23,15 @@ export async function render(el, _p, ctx) {
         <button class="btn primary" data-save>Salvar</button>
       </section>
       <section class="panel"><h2>CURVA DE LEVEL</h2><div class="table-wrap" id="curve"></div></section>
+      <section class="panel"><h2>MINHA SENHA</h2>
+        <p class="dim" style="font-size:18px">A senha tranca a sua sala. Ao trocar, as sessões abertas em outros aparelhos saem.</p>
+        <form id="pwd" class="form-grid" onsubmit="return false">
+          <div class="field"><label for="pw-cur">Senha atual</label><input id="pw-cur" name="current" type="password" autocomplete="current-password"></div>
+          <div class="field"><label for="pw-new">Nova senha (mín. 4)</label><input id="pw-new" name="new" type="password" autocomplete="new-password"></div>
+          <div class="field"><label for="pw-conf">Repita a nova</label><input id="pw-conf" name="confirm" type="password" autocomplete="new-password"></div>
+        </form>
+        <button class="btn primary" data-pwd>Trocar senha</button>
+      </section>
       <section class="panel"><h2>CONEXÃO (APP / DOMÍNIO)</h2>
         <p class="dim" style="font-size:18px">Deixe vazio para usar o mesmo servidor. Num app mobile, aponte para o seu domínio (ex.: https://studio.seudominio.com).</p>
         <div class="field"><label for="apibase">URL base da API</label>
@@ -46,6 +55,15 @@ export async function render(el, _p, ctx) {
         ctx.settings = await api.patch("/settings", readForm(el.querySelector("#cfg"), fields));
         toast("Ajustes salvos");
         await Promise.all([loadCurve(), ctx.refreshHud()]);
+      }
+      if (e.target.closest("[data-pwd]")) {
+        const f = Object.fromEntries(new FormData(el.querySelector("#pwd")));
+        if (!f.current || !f.new) throw new Error("Preencha a senha atual e a nova");
+        if (f.new !== f.confirm) throw new Error("As senhas novas não conferem");
+        const r = await api.post("/auth/password", { current: f.current, new: f.new });
+        session.start(session.directorId, r.token);
+        el.querySelector("#pwd").reset();
+        toast("Senha trocada!", "xp");
       }
       if (e.target.closest("[data-api]")) {
         const v = el.querySelector("#apibase").value.trim();

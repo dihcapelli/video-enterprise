@@ -1,7 +1,7 @@
 // Dimensão de Produção: quadro kanban por canal/perfil sobre o pipeline efetivo.
 import { api } from "../api.js";
-import { LABELS, alertDot, confirmBox, esc, fmtDate, formModal, pfChip, prioBadge, statusBadge, toastErr } from "../ui.js";
-import { advanceItem, alertsList, directorOptions, itemAlertsHtml, toggleBlock, worstLevel } from "./shared.js";
+import { LABELS, alertDot, confirmBox, esc, fmtDate, formModal, modal, pfChip, prioBadge, statusBadge, toastErr } from "../ui.js";
+import { advanceItem, alertsList, directorOptions, itemAlertsHtml, lockBadge, toggleBlock, worstLevel } from "./shared.js";
 
 function itemForm(ctx, it = {}, platforms = []) {
   return [
@@ -16,21 +16,26 @@ function itemForm(ctx, it = {}, platforms = []) {
   ];
 }
 
+// Arrastar (HTML5 drag-and-drop) só existe com mouse; no toque usa-se o botão ⇄.
+const CAN_DRAG = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
 function card(it, ctx, isFirst, platforms) {
   const lvl = worstLevel(it.alerts);
   const pf = platforms.find((p) => p.id === it.platform_id);
-  return `<article class="card ${lvl}" draggable="true" data-item="${it.id}">
+  const ro = it.can_edit === false;
+  return `<article class="card ${lvl} ${ro ? "ro" : ""}" ${ro || !CAN_DRAG ? "" : 'draggable="true"'} data-item="${it.id}">
     <div class="card-title">${it.blocked ? "⛔ " : ""}${esc(it.title)}</div>
     <div class="row" style="gap:6px">${pfChip(pf || null)} ${prioBadge(it.priority)}
       <small>${it.director_id ? esc(ctx.directorName(it.director_id)) : "sem resp."}</small>
       ${it.due_date ? `<small>· ${fmtDate(it.due_date)}</small>` : ""}</div>
     ${itemAlertsHtml(it.alerts)}
-    <div class="card-actions">
+    ${ro ? `<div class="card-actions">${lockBadge()}</div>` : `<div class="card-actions">
       <button class="btn sm primary" data-adv="${it.id}" ${it.blocked ? "disabled" : ""} title="Concluir etapa e avançar">▶ Concluir</button>
       ${isFirst ? "" : `<button class="btn sm" data-back="${it.id}" title="Voltar etapa (retrabalho)">◀</button>`}
+      <button class="btn sm" data-move="${it.id}" title="Mover para outra etapa (sem XP)">⇄</button>
       <button class="btn sm ${it.blocked ? "gold" : ""}" data-block="${it.id}">${it.blocked ? "Desbloquear" : "Bloquear"}</button>
       <button class="btn sm ghost" data-edit="${it.id}" aria-label="Editar">✎</button>
-    </div>
+    </div>`}
   </article>`;
 }
 
@@ -55,13 +60,14 @@ export async function render(el, params, ctx) {
     el._items = [...items, ...b.done];
     const ch = b.channel;
     el._platforms = ch.platforms;
+    el._stages = b.columns.map((c) => c.stage);
     const show = (it) => pfFilter === "all" || (pfFilter === "general" ? !it.platform_id : String(it.platform_id) === pfFilter);
     const count = (pred) => items.filter(pred).length;
     const prodAlerts = alerts.filter((a) => a.item_id);
     el.innerHTML = `
       <div class="page-head">
         <h1>PRODUÇÃO</h1>
-        <div class="row"><a class="btn ghost" href="#/pipelines">Pipelines</a><button class="btn primary" data-new>+ Novo item</button></div>
+        <div class="row"><a class="btn ghost" href="#/pipelines">Pipelines</a>${ch.can_edit === false ? lockBadge(`Só o responsável pelo time edita. Você vê tudo.`) : `<button class="btn primary" data-new>+ Novo item</button>`}</div>
       </div>
       <nav class="channel-tabs" aria-label="Canais">
         ${channels.map((c) => `<a class="btn sm ${c.id === channelId ? "active" : ""}" href="#/production/${c.id}">
@@ -94,13 +100,13 @@ export async function render(el, params, ctx) {
           ${col.items.filter(show).map((it) => card(it, ctx, idx === 0, ch.platforms)).join("") || `<p class="empty" style="padding:8px">—</p>`}
         </section>`).join("")}
       </div>
-      <p class="dim" style="font-size:17px">Dica: "Concluir" finaliza a etapa e concede XP (uma vez por etapa). Arrastar um card só reposiciona, sem XP.</p>
+      <p class="dim" style="font-size:17px">Dica: "Concluir" finaliza a etapa e concede XP (uma vez por etapa). Arrastar um card (ou tocar em ⇄ no celular) só reposiciona, sem XP.</p>
       <div class="grid cols-2" style="margin-top:16px">
         <section class="panel"><h2>AVISOS DE PRODUÇÃO (TODOS OS CANAIS)</h2>${alertsList(prodAlerts)}</section>
         <section class="panel"><h2>CONCLUÍDOS RECENTES</h2>
           ${b.done.length ? `<ul class="list">${b.done.slice().reverse().map((it) => `<li><span class="up pixel">✓</span>
             <div class="grow"><div class="title">${esc(it.title)}</div><small>${fmtDate(it.completed_at)}</small></div>
-            <button class="btn sm" data-back="${it.id}" title="Reabrir">↺</button></li>`).join("")}</ul>`
+            ${it.can_edit === false ? "" : `<button class="btn sm" data-back="${it.id}" title="Reabrir">↺</button>`}</li>`).join("")}</ul>`
             : `<p class="empty">Nada publicado ainda neste canal.</p>`}
         </section>
       </div>`;
@@ -144,6 +150,13 @@ export async function render(el, params, ctx) {
         await advanceItem(t.closest("[data-adv]").dataset.adv, ctx); load();
       } else if (t.closest("[data-back]")) {
         await api.post(`/items/${t.closest("[data-back]").dataset.back}/back`); load();
+      } else if (t.closest("[data-move]")) {
+        const it = find(t.closest("[data-move]").dataset.move);
+        const stageId = await modal({ title: `Mover "${it.title}"`,
+          body: `<p class="dim" style="margin-top:0">Escolha a etapa. Só reposiciona, sem XP.</p>`,
+          actions: [...el._stages.map((st, i) => ({ label: `${i + 1}. ${st.name}`, cls: st.id === it.stage_id ? "gold" : "", value: st.id })),
+            { label: "Cancelar", cls: "ghost", value: false }] });
+        if (stageId && stageId !== it.stage_id) { await api.post(`/items/${it.id}/move`, { stage_id: stageId }); load(); }
       } else if (t.closest("[data-block]")) {
         if (await toggleBlock(find(t.closest("[data-block]").dataset.block))) load();
       } else if (t.closest("[data-edit]")) {

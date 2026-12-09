@@ -33,6 +33,8 @@ class Director(Base):
     color: Mapped[str] = mapped_column(String(9), default="#3b82f6")  # cor do personagem
     sprite: Mapped[str] = mapped_column(String(20), default="classic")
     slot: Mapped[int] = mapped_column(Integer, unique=True)  # 1..3 = sala
+    appearance: Mapped[str] = mapped_column(Text, default="{}")  # JSON do personagem (cabelo, roupa...)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)  # pbkdf2 (nunca a senha)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
@@ -172,6 +174,7 @@ class Task(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     completed_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)  # quem criou/atribuiu
 
 
 class FinanceEntry(Base):

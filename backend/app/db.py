@@ -78,6 +78,9 @@ ADDED_COLUMNS = [
     ("tasks", "platform_id", "INTEGER"),
     ("snapshots", "platform_id", "INTEGER"),
     ("agent_runs", "steps", "TEXT"),
+    ("directors", "appearance", "TEXT"),
+    ("directors", "password_hash", "VARCHAR(255)"),
+    ("tasks", "created_by", "INTEGER"),
 ]
 
 
