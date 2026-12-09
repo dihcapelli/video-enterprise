@@ -13,7 +13,27 @@ Arquitetura detalhada: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ---
 
-## 1. Rodar em localhost
+## 1. Rodar (modo portátil, recomendado no Windows)
+
+| Arquivo | O que faz |
+|---|---|
+| **`Gerar Portable.bat`** | Rode **uma vez** (precisa de internet). Baixa um Python portátil oficial (~30 MB) para `runtime\python`, instala as dependências e gera `dist\Studio16-Portable-win64.zip` |
+| **`Iniciar Studio.bat`** | Abre o sistema: sobe o servidor e abre o navegador. Para encerrar, feche a janela preta |
+| `Iniciar Studio (rede local).bat` | Igual, mas aceita acesso de outros aparelhos da rede (`http://IP-DA-MÁQUINA:8000`) |
+| `iniciar.sh` / `Iniciar Studio.command` | Equivalentes para Linux e macOS (usam o Python instalado) |
+
+Depois de rodar `Gerar Portable.bat`, a pasta inteira fica **portátil**: copie para um pendrive ou outro
+computador com Windows 10/11 64-bit e use `Iniciar Studio.bat`, sem instalar nada. Seus dados
+(`data\studio.db`) vão junto com a pasta. O zip em `dist\` é uma cópia **limpa** (sem dados), boa para
+instalar em outra máquina do zero.
+
+Sem o modo portátil, `Iniciar Studio.bat` usa o Python 3.11+ instalado no sistema: na primeira vez cria
+uma `.venv` dentro da pasta e instala as dependências.
+
+Se a porta 8000 estiver ocupada, o Studio usa a próxima livre. Se ele já estiver aberto, o lançador só
+abre o navegador, sem subir um segundo servidor sobre o mesmo banco.
+
+## 1b. Rodar manualmente em localhost (qualquer sistema)
 
 Requisito: **Python 3.11+**.
 
@@ -138,6 +158,7 @@ backend/app/        API FastAPI (rotas → serviços → repositórios → model
 backend/tests/      testes pytest
 frontend/           SPA 16-bit (HTML/CSS/JS), PWA
 docs/               arquitetura
-run.py              inicia o servidor
+run.py              inicia o servidor (--open abre o navegador)
+*.bat, iniciar.sh   lançadores; tools/build_portable.ps1 gera o modo portátil
 Dockerfile          imagem de produção
 ```
