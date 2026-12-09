@@ -1,0 +1,186 @@
+"""Itens de produção percorrendo o pipeline. Concluir uma etapa concede XP."""
+from __future__ import annotations
+
+from datetime import datetime
+
+from sqlalchemy.orm import Session
+
+from ..models import ProductionItem
+from ..models import now as utcnow
+from ..repositories import DirectorRepo, ItemRepo, StageRepo
+from . import alerts as alerts_svc
+from . import channels as channels_svc
+from . import directors as directors_svc
+from . import pipelines as pipelines_svc
+from . import settings as settings_svc
+from . import xp as xp_svc
+from .errors import Conflict, Invalid, NotFound
+
+
+def _now() -> datetime:
+    return utcnow()
+
+
+def to_out(session: Session, item: ProductionItem, cfg: dict | None = None) -> dict:
+    cfg = cfg or settings_svc.get_all(session)
+    stage = StageRepo(session).get(item.stage_id) if item.stage_id else None
+    data = {c: getattr(item, c) for c in (
+        "id", "channel_id", "stage_id", "title", "description", "director_id", "priority",
+        "due_date", "blocked", "blocked_reason", "status", "stage_entered_at", "created_at",
+        "completed_at")}
+    data["alerts"] = alerts_svc.item_alerts(item, stage, cfg)
+    return data
+
+
+def get(session: Session, item_id: int) -> ProductionItem:
+    it = ItemRepo(session).get(item_id)
+    if not it:
+        raise NotFound("Item não encontrado")
+    return it
+
+
+def list_items(session: Session, channel_id: int | None = None, director_id: int | None = None,
+               status: str | None = "active") -> list[dict]:
+    rows = ItemRepo(session).list(
+        ProductionItem.channel_id == channel_id if channel_id else None,
+        ProductionItem.director_id == director_id if director_id else None,
+        ProductionItem.status == status if status else None,
+        order_by=[ProductionItem.due_date.is_(None), ProductionItem.due_date, ProductionItem.id],
+    )
+    cfg = settings_svc.get_all(session)
+    return [to_out(session, r, cfg) for r in rows]
+
+
+def board(session: Session, channel_id: int) -> dict:
+    """Quadro kanban do canal: colunas = etapas do pipeline efetivo."""
+    ch = channels_svc.get(session, channel_id)
+    p = pipelines_svc.effective_for(session, ch)
+    items = list_items(session, channel_id=channel_id, status="active")
+    first = p.stages[0].id if p.stages else None
+    cols = []
+    for s in p.stages:
+        cols.append({
+            "stage": {"id": s.id, "name": s.name, "position": s.position,
+                      "sla_days": s.sla_days, "xp_reward": s.xp_reward},
+            "items": [i for i in items if (i["stage_id"] or first) == s.id],
+        })
+    done = list_items(session, channel_id=channel_id, status="done")[-10:]
+    return {
+        "channel": channels_svc.to_out(session, ch),
+        "pipeline": {"id": p.id, "name": p.name, "is_default": p.is_default},
+        "columns": cols,
+        "done": done,
+    }
+
+
+def _stages_for(session: Session, item: ProductionItem):
+    ch = channels_svc.get(session, item.channel_id)
+    return list(pipelines_svc.effective_for(session, ch).stages), ch
+
+
+def create(session: Session, data: dict) -> dict:
+    ch = channels_svc.get(session, data["channel_id"])
+    stages = list(pipelines_svc.effective_for(session, ch).stages)
+    if not stages:
+        raise Conflict("O pipeline deste canal não tem etapas")
+    stage_id = data.pop("stage_id", None)
+    if stage_id and stage_id not in {s.id for s in stages}:
+        raise Invalid("Etapa não pertence ao pipeline do canal")
+    if data.get("director_id") and not DirectorRepo(session).get(data["director_id"]):
+        raise Invalid("Diretor inválido")
+    if data.get("director_id") is None:
+        data["director_id"] = ch.director_id
+    it = ItemRepo(session).create(stage_id=stage_id or stages[0].id, stage_entered_at=_now(), **data)
+    session.commit()
+    return to_out(session, it)
+
+
+def update(session: Session, item_id: int, data: dict, fields_set: set[str]) -> dict:
+    it = get(session, item_id)
+    changes = {k: v for k, v in data.items() if k in fields_set}
+    for k in ("title", "priority", "description"):
+        if k in changes and changes[k] is None:
+            changes.pop(k)
+    ItemRepo(session).update(it, **changes)
+    session.commit()
+    return to_out(session, it)
+
+
+def delete(session: Session, item_id: int) -> None:
+    ItemRepo(session).delete(get(session, item_id))
+    session.commit()
+
+
+def advance(session: Session, item_id: int, actor_id: int | None) -> dict:
+    """Conclui a etapa atual: concede XP (uma única vez por item/etapa) e avança."""
+    it = get(session, item_id)
+    if it.status != "active":
+        raise Conflict("Item já concluído")
+    if it.blocked:
+        raise Conflict("Item bloqueado: desbloqueie antes de avançar")
+    stages, ch = _stages_for(session, it)
+    ids = [s.id for s in stages]
+    idx = ids.index(it.stage_id) if it.stage_id in ids else 0
+    stage = stages[idx]
+
+    recipient = actor_id or it.director_id or ch.director_id
+    awarded, level_up = 0, False
+    ref = f"item:{it.id}:stage:{stage.id}"
+    if recipient and stage.xp_reward and not xp_svc.already_awarded(session, ref):
+        level_up = xp_svc.award(session, recipient, stage.xp_reward, "stage", ref,
+                                f"{stage.name} · {it.title}")
+        awarded = stage.xp_reward
+
+    if idx + 1 < len(stages):
+        it.stage_id = stages[idx + 1].id
+        it.stage_entered_at = _now()
+    else:
+        it.status = "done"
+        it.completed_at = _now()
+    session.commit()
+    return {
+        "item": to_out(session, it),
+        "xp_awarded": awarded,
+        "director": directors_svc.to_out(session, directors_svc.get(session, recipient)) if recipient else None,
+        "level_up": level_up,
+    }
+
+
+def back(session: Session, item_id: int) -> dict:
+    """Volta uma etapa (retrabalho). O XP já ganho não é duplicado ao reavançar."""
+    it = get(session, item_id)
+    stages, _ = _stages_for(session, it)
+    ids = [s.id for s in stages]
+    if it.status == "done":
+        it.status, it.completed_at = "active", None
+        it.stage_id = ids[-1]
+    else:
+        idx = ids.index(it.stage_id) if it.stage_id in ids else 0
+        if idx == 0:
+            raise Conflict("Item já está na primeira etapa")
+        it.stage_id = ids[idx - 1]
+    it.stage_entered_at = _now()
+    session.commit()
+    return to_out(session, it)
+
+
+def move(session: Session, item_id: int, stage_id: int) -> dict:
+    """Reposiciona o item manualmente (sem XP: XP vem de concluir etapas)."""
+    it = get(session, item_id)
+    stages, _ = _stages_for(session, it)
+    if stage_id not in {s.id for s in stages}:
+        raise Invalid("Etapa não pertence ao pipeline do canal")
+    if it.stage_id != stage_id:
+        it.stage_id = stage_id
+        it.stage_entered_at = _now()
+    it.status, it.completed_at = "active", None
+    session.commit()
+    return to_out(session, it)
+
+
+def set_blocked(session: Session, item_id: int, blocked: bool, reason: str = "") -> dict:
+    it = get(session, item_id)
+    it.blocked = blocked
+    it.blocked_reason = reason if blocked else ""
+    session.commit()
+    return to_out(session, it)

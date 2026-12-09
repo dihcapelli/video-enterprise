@@ -1,0 +1,242 @@
+"""Modelo de dados (ORM). Portável para PostgreSQL sem alterações."""
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .db import Base
+
+
+def now() -> datetime:
+    """UTC sem tzinfo (compatível com SQLite e PostgreSQL 'timestamp')."""
+    return datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+
+
+class Director(Base):
+    __tablename__ = "directors"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    title: Mapped[str] = mapped_column(String(80), default="Diretor")
+    color: Mapped[str] = mapped_column(String(9), default="#3b82f6")  # cor do personagem
+    sprite: Mapped[str] = mapped_column(String(20), default="classic")
+    slot: Mapped[int] = mapped_column(Integer, unique=True)  # 1..3 = sala
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class XpEvent(Base):
+    """Livro-razão de XP: o total e o level de cada diretor derivam daqui."""
+
+    __tablename__ = "xp_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    director_id: Mapped[int] = mapped_column(ForeignKey("directors.id", ondelete="CASCADE"), index=True)
+    amount: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(20))  # task | stage | reversal
+    ref: Mapped[str] = mapped_column(String(60), default="", index=True)  # ex.: "task:12", "item:3:stage:7"
+    description: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+
+
+class Pipeline(Base):
+    __tablename__ = "pipelines"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(Text, default="")
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+    stages: Mapped[list[PipelineStage]] = relationship(
+        back_populates="pipeline",
+        order_by="PipelineStage.position",
+        cascade="all, delete-orphan",
+    )
+
+
+class PipelineStage(Base):
+    __tablename__ = "pipeline_stages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pipeline_id: Mapped[int] = mapped_column(ForeignKey("pipelines.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    sla_days: Mapped[int] = mapped_column(Integer, default=3)  # tempo máximo saudável na etapa
+    xp_reward: Mapped[int] = mapped_column(Integer, default=10)  # XP ao concluir a etapa
+
+    pipeline: Mapped[Pipeline] = relationship(back_populates="stages")
+
+
+class Channel(Base):
+    """Canal ou perfil próprio (YouTube, TikTok, Instagram...)."""
+
+    __tablename__ = "channels"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    platform: Mapped[str] = mapped_column(String(30), default="youtube")
+    niche: Mapped[str] = mapped_column(String(60), default="")
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active|paused|planning|archived
+    priority: Mapped[str] = mapped_column(String(10), default="medium")  # low|medium|high|critical
+    tags: Mapped[str] = mapped_column(String(300), default="")  # separadas por vírgula
+    notes: Mapped[str] = mapped_column(Text, default="")
+    director_id: Mapped[int | None] = mapped_column(
+        ForeignKey("directors.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # None = usa o pipeline padrão.
+    pipeline_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pipelines.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class ProductionItem(Base):
+    """Uma peça de conteúdo (vídeo, post, short...) atravessando o pipeline."""
+
+    __tablename__ = "production_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True)
+    stage_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pipeline_stages.id", ondelete="SET NULL"), nullable=True
+    )
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    director_id: Mapped[int | None] = mapped_column(
+        ForeignKey("directors.id", ondelete="SET NULL"), nullable=True
+    )
+    priority: Mapped[str] = mapped_column(String(10), default="medium")
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    blocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    blocked_reason: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(10), default="active")  # active|done
+    stage_entered_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class Task(Base):
+    """Tarefa genérica (produção ou módulos transversais). Concluir concede XP."""
+
+    __tablename__ = "tasks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    module: Mapped[str] = mapped_column(String(20), default="ops", index=True)
+    director_id: Mapped[int | None] = mapped_column(
+        ForeignKey("directors.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    channel_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channels.id", ondelete="SET NULL"), nullable=True
+    )
+    priority: Mapped[str] = mapped_column(String(10), default="medium")
+    xp: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None = usa XP padrão
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="open")  # open|done
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class FinanceEntry(Base):
+    __tablename__ = "finance_entries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[date] = mapped_column(Date, index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # income|expense
+    category: Mapped[str] = mapped_column(String(60), default="geral")
+    amount: Mapped[float] = mapped_column(Float)
+    description: Mapped[str] = mapped_column(String(200), default="")
+    channel_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channels.id", ondelete="SET NULL"), nullable=True
+    )
+    director_id: Mapped[int | None] = mapped_column(
+        ForeignKey("directors.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class Note(Base):
+    """Notas/quadro de avisos por módulo transversal."""
+
+    __tablename__ = "notes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    module: Mapped[str] = mapped_column(String(20), index=True)
+    content: Mapped[str] = mapped_column(Text)
+    director_id: Mapped[int | None] = mapped_column(
+        ForeignKey("directors.id", ondelete="SET NULL"), nullable=True
+    )
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class MetricDefinition(Base):
+    """Campo configurável da "Foto do Dia X" (visualizações, inscritos, receita...)."""
+
+    __tablename__ = "metric_definitions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(40), unique=True)
+    label: Mapped[str] = mapped_column(String(60))
+    unit: Mapped[str] = mapped_column(String(10), default="")
+    kind: Mapped[str] = mapped_column(String(10), default="number")  # number|currency|percent
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Snapshot(Base):
+    """Foto do Dia X: valores observados manualmente numa data para um escopo."""
+
+    __tablename__ = "snapshots"
+    __table_args__ = (UniqueConstraint("date", "scope_key", name="uq_snapshot_date_scope"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[date] = mapped_column(Date, index=True)
+    # Escopo: canal específico ou "global" (operação inteira).
+    channel_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    scope_key: Mapped[str] = mapped_column(String(20))  # "global" | "channel:<id>"
+    notes: Mapped[str] = mapped_column(Text, default="")
+    director_id: Mapped[int | None] = mapped_column(
+        ForeignKey("directors.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+    values: Mapped[list[SnapshotValue]] = relationship(
+        back_populates="snapshot", cascade="all, delete-orphan"
+    )
+
+
+class SnapshotValue(Base):
+    __tablename__ = "snapshot_values"
+    __table_args__ = (UniqueConstraint("snapshot_id", "metric_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(ForeignKey("snapshots.id", ondelete="CASCADE"), index=True)
+    metric_id: Mapped[int] = mapped_column(ForeignKey("metric_definitions.id", ondelete="CASCADE"))
+    value: Mapped[float] = mapped_column(Float)
+
+    snapshot: Mapped[Snapshot] = relationship(back_populates="values")
+    metric: Mapped[MetricDefinition] = relationship()
+
+
+class AppSetting(Base):
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200))

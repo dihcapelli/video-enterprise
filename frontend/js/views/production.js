@@ -1,0 +1,143 @@
+// Dimensão de Produção: quadro kanban por canal/perfil sobre o pipeline efetivo.
+import { api } from "../api.js";
+import { LABELS, alertDot, confirmBox, esc, fmtDate, formModal, prioBadge, statusBadge, toastErr } from "../ui.js";
+import { advanceItem, alertsList, directorOptions, itemAlertsHtml, toggleBlock, worstLevel } from "./shared.js";
+
+function itemForm(ctx, it = {}) {
+  return [
+    { name: "title", label: "Título", value: it.title, required: true, full: true },
+    { name: "director_id", label: "Responsável", type: "select", numeric: true, value: it.director_id ?? "",
+      options: directorOptions(ctx, "— do canal —") },
+    { name: "priority", label: "Prioridade", type: "select", value: it.priority || "medium", options: Object.entries(LABELS.priority) },
+    { name: "due_date", label: "Prazo de publicação", type: "date", value: it.due_date },
+    { name: "description", label: "Notas / briefing", type: "textarea", value: it.description },
+  ];
+}
+
+function card(it, ctx, isFirst) {
+  const lvl = worstLevel(it.alerts);
+  return `<article class="card ${lvl}" draggable="true" data-item="${it.id}">
+    <div class="card-title">${it.blocked ? "⛔ " : ""}${esc(it.title)}</div>
+    <div class="row" style="gap:6px">${prioBadge(it.priority)}
+      <small>${it.director_id ? esc(ctx.directorName(it.director_id)) : "sem resp."}</small>
+      ${it.due_date ? `<small>· ${fmtDate(it.due_date)}</small>` : ""}</div>
+    ${itemAlertsHtml(it.alerts)}
+    <div class="card-actions">
+      <button class="btn sm primary" data-adv="${it.id}" ${it.blocked ? "disabled" : ""} title="Concluir etapa e avançar">▶ Concluir</button>
+      ${isFirst ? "" : `<button class="btn sm" data-back="${it.id}" title="Voltar etapa (retrabalho)">◀</button>`}
+      <button class="btn sm ${it.blocked ? "gold" : ""}" data-block="${it.id}">${it.blocked ? "Desbloquear" : "Bloquear"}</button>
+      <button class="btn sm ghost" data-edit="${it.id}" aria-label="Editar">✎</button>
+    </div>
+  </article>`;
+}
+
+export async function render(el, params, ctx) {
+  const channels = (await api.get("/channels")).filter((c) => c.status !== "archived");
+  if (!channels.length) {
+    el.innerHTML = `<div class="page-head"><h1>PRODUÇÃO</h1></div>
+      <div class="panel"><p class="empty">Nenhum canal/perfil cadastrado.</p>
+      <div class="row" style="justify-content:center"><a class="btn primary" href="#/channels">Cadastrar canal</a></div></div>`;
+    return;
+  }
+  let channelId = Number(params[0]) || channels[0].id;
+  if (!channels.some((c) => c.id === channelId)) channelId = channels[0].id;
+
+  const load = async () => {
+    const [b, alerts] = await Promise.all([
+      api.get(`/channels/${channelId}/board`),
+      api.get("/alerts"),
+    ]);
+    const items = b.columns.flatMap((c) => c.items);
+    el._items = [...items, ...b.done];
+    const ch = b.channel;
+    const prodAlerts = alerts.filter((a) => a.item_id);
+    el.innerHTML = `
+      <div class="page-head">
+        <h1>PRODUÇÃO</h1>
+        <div class="row"><a class="btn ghost" href="#/pipelines">Pipelines</a><button class="btn primary" data-new>+ Novo item</button></div>
+      </div>
+      <nav class="channel-tabs" aria-label="Canais">
+        ${channels.map((c) => `<a class="btn sm ${c.id === channelId ? "active" : ""}" href="#/production/${c.id}">
+          ${alertDot(c.worst_alert)} ${esc(c.name)} <span class="dim">(${c.active_items})</span></a>`).join("")}
+      </nav>
+      <section class="panel" style="margin-bottom:16px">
+        <div class="row between">
+          <div class="row">
+            <h2 style="margin:0">${esc(ch.name)}</h2>
+            ${statusBadge(ch.status)} ${prioBadge(ch.priority)}
+            <span class="tag">${esc(LABELS.platform[ch.platform] || ch.platform)}</span>
+            ${ch.niche ? `<span class="tag">${esc(ch.niche)}</span>` : ""}
+          </div>
+          <div class="row">
+            <small>Pipeline: <a href="#/pipelines/${b.pipeline.id}">${esc(b.pipeline.name)}</a>
+            ${b.pipeline.is_default ? "(padrão)" : "(específico)"}</small>
+            <a class="btn sm ghost" href="#/channels/${ch.id}">Canal ›</a>
+          </div>
+        </div>
+      </section>
+      <div class="board" id="board">
+        ${b.columns.map((col, idx) => `<section class="col" data-stage="${col.stage.id}">
+          <div class="col-head"><h3>${idx + 1}. ${esc(col.stage.name)}</h3><span class="badge">${col.items.length}</span></div>
+          <div class="col-meta">SLA ${col.stage.sla_days}d · +${col.stage.xp_reward} XP</div>
+          ${col.items.map((it) => card(it, ctx, idx === 0)).join("") || `<p class="empty" style="padding:8px">—</p>`}
+        </section>`).join("")}
+      </div>
+      <p class="dim" style="font-size:17px">Dica: "Concluir" finaliza a etapa e concede XP (uma vez por etapa). Arrastar um card só reposiciona, sem XP.</p>
+      <div class="grid cols-2" style="margin-top:16px">
+        <section class="panel"><h2>AVISOS DE PRODUÇÃO (TODOS OS CANAIS)</h2>${alertsList(prodAlerts)}</section>
+        <section class="panel"><h2>CONCLUÍDOS RECENTES</h2>
+          ${b.done.length ? `<ul class="list">${b.done.slice().reverse().map((it) => `<li><span class="up pixel">✓</span>
+            <div class="grow"><div class="title">${esc(it.title)}</div><small>${fmtDate(it.completed_at)}</small></div>
+            <button class="btn sm" data-back="${it.id}" title="Reabrir">↺</button></li>`).join("")}</ul>`
+            : `<p class="empty">Nada publicado ainda neste canal.</p>`}
+        </section>
+      </div>`;
+    bindDrag();
+  };
+
+  function bindDrag() {
+    const board = el.querySelector("#board");
+    board.addEventListener("dragstart", (e) => {
+      const c = e.target.closest("[data-item]");
+      if (c) e.dataTransfer.setData("text/plain", c.dataset.item);
+    });
+    board.querySelectorAll(".col").forEach((col) => {
+      col.addEventListener("dragover", (e) => { e.preventDefault(); col.classList.add("drop"); });
+      col.addEventListener("dragleave", () => col.classList.remove("drop"));
+      col.addEventListener("drop", async (e) => {
+        e.preventDefault(); col.classList.remove("drop");
+        const id = e.dataTransfer.getData("text/plain");
+        if (!id) return;
+        try { await api.post(`/items/${id}/move`, { stage_id: Number(col.dataset.stage) }); load(); } catch (err) { toastErr(err); }
+      });
+    });
+  }
+
+  await load();
+
+  el.addEventListener("click", async (e) => {
+    const t = e.target;
+    const find = (id) => el._items.find((i) => i.id === Number(id));
+    try {
+      if (t.closest("[data-new]")) {
+        const ok = await formModal({ title: "Novo item de produção", fields: itemForm(ctx), submitLabel: "Criar",
+          onSubmit: (d) => api.post("/items", { ...d, channel_id: channelId }) });
+        if (ok) load();
+      } else if (t.closest("[data-adv]")) {
+        await advanceItem(t.closest("[data-adv]").dataset.adv, ctx); load();
+      } else if (t.closest("[data-back]")) {
+        await api.post(`/items/${t.closest("[data-back]").dataset.back}/back`); load();
+      } else if (t.closest("[data-block]")) {
+        if (await toggleBlock(find(t.closest("[data-block]").dataset.block))) load();
+      } else if (t.closest("[data-edit]")) {
+        const it = find(t.closest("[data-edit]").dataset.edit);
+        const ok = await formModal({ title: "Editar item", fields: itemForm(ctx, it),
+          extraActions: [{ label: "Excluir", cls: "danger", onClick: async () => {
+            if (!(await confirmBox(`Excluir "${it.title}"?`, "Excluir"))) return false;
+            await api.del(`/items/${it.id}`); return true; } }],
+          onSubmit: (d) => api.patch(`/items/${it.id}`, d) });
+        if (ok) load();
+      }
+    } catch (err) { toastErr(err); }
+  });
+}
