@@ -7,7 +7,15 @@ from sqlalchemy.orm import Session
 
 from ..models import MetricDefinition, Snapshot, SnapshotValue, XpEvent
 from ..models import now as utcnow
-from ..repositories import ChannelRepo, DirectorRepo, ItemRepo, MetricRepo, SnapshotRepo, TaskRepo, XpRepo
+from ..repositories import (
+    ChannelRepo,
+    DirectorRepo,
+    ItemRepo,
+    MetricRepo,
+    SnapshotRepo,
+    TaskRepo,
+    XpRepo,
+)
 from .errors import Conflict, Invalid, NotFound
 
 
@@ -48,8 +56,22 @@ def delete_metric(session: Session, metric_id: int) -> None:
 
 
 # ----- snapshots -----
-def _scope_key(channel_id: int | None) -> str:
+def _scope_key(channel_id: int | None, platform_id: int | None = None) -> str:
+    if channel_id and platform_id:
+        return f"channel:{channel_id}:platform:{platform_id}"
     return f"channel:{channel_id}" if channel_id else "global"
+
+
+def _scope_label(session: Session, s: Snapshot, names: dict[int, str]) -> str:
+    if not s.channel_id:
+        return "Global (operação)"
+    base = names.get(s.channel_id, "?")
+    if s.platform_id:
+        from ..repositories import PlatformRepo
+        from . import platforms as platforms_svc
+
+        return f"{base} › {platforms_svc.label(PlatformRepo(session).get(s.platform_id)) or '?'}"
+    return f"{base} (time todo)"
 
 
 def _values(s: Snapshot) -> dict[str, float]:
@@ -78,7 +100,8 @@ def to_out(session: Session, s: Snapshot, names: dict[int, str] | None = None,
         "id": s.id,
         "date": s.date,
         "channel_id": s.channel_id,
-        "scope_label": names.get(s.channel_id, "?") if s.channel_id else "Global (operação)",
+        "platform_id": s.platform_id,
+        "scope_label": _scope_label(session, s, names),
         "notes": s.notes,
         "director_id": s.director_id,
         "values": vals,
@@ -90,6 +113,14 @@ def to_out(session: Session, s: Snapshot, names: dict[int, str] | None = None,
 def save_snapshot(session: Session, data: dict, director_id: int | None) -> dict:
     """Cria ou substitui a Foto do Dia X para (data, escopo)."""
     channel_id = data.get("channel_id")
+    platform_id = data.get("platform_id")
+    if platform_id:
+        from . import platforms as platforms_svc
+
+        p = platforms_svc.get(session, platform_id)
+        if channel_id and channel_id != p.channel_id:
+            raise Invalid("A plataforma não pertence a este canal/time")
+        channel_id = p.channel_id
     if channel_id and not ChannelRepo(session).get(channel_id):
         raise Invalid("Canal/perfil inválido")
     metrics = {m.key: m for m in list_metrics(session)}
@@ -103,7 +134,7 @@ def save_snapshot(session: Session, data: dict, director_id: int | None) -> dict
         raise Invalid("A data da foto não pode estar no futuro")
 
     repo = SnapshotRepo(session)
-    key = _scope_key(channel_id)
+    key = _scope_key(channel_id, platform_id)
     snap = repo.first(Snapshot.date == data["date"], Snapshot.scope_key == key)
     if snap:
         snap.values.clear()
@@ -112,7 +143,7 @@ def save_snapshot(session: Session, data: dict, director_id: int | None) -> dict
         snap.director_id = director_id or snap.director_id
         snap.created_at = utcnow()
     else:
-        snap = repo.create(date=data["date"], channel_id=channel_id, scope_key=key,
+        snap = repo.create(date=data["date"], channel_id=channel_id, platform_id=platform_id, scope_key=key,
                            notes=data.get("notes", ""), director_id=director_id)
     for k, v in values.items():
         snap.values.append(SnapshotValue(metric_id=metrics[k].id, value=float(v)))
@@ -122,10 +153,13 @@ def save_snapshot(session: Session, data: dict, director_id: int | None) -> dict
 
 
 def list_snapshots(session: Session, channel_id: int | None = None, scope: str | None = None,
-                   start: date | None = None, end: date | None = None) -> list[dict]:
+                   start: date | None = None, end: date | None = None,
+                   platform_id: int | None = None, exact: bool = False) -> list[dict]:
     """scope: 'global' | 'channel' | None (todos). channel_id filtra um canal."""
     conds = [
         Snapshot.channel_id == channel_id if channel_id else None,
+        Snapshot.platform_id == platform_id if platform_id else None,
+        Snapshot.scope_key == _scope_key(channel_id, platform_id) if exact and channel_id else None,
         Snapshot.scope_key == "global" if scope == "global" else None,
         Snapshot.channel_id.is_not(None) if scope == "channel" else None,
         Snapshot.date >= start if start else None,
@@ -165,9 +199,10 @@ def delete_snapshot(session: Session, snapshot_id: int) -> None:
     session.commit()
 
 
-def series(session: Session, channel_id: int | None, metric_keys: list[str] | None = None) -> dict:
+def series(session: Session, channel_id: int | None, metric_keys: list[str] | None = None,
+           platform_id: int | None = None) -> dict:
     """Evolução temporal de um escopo: lista de pontos {date, metric: value}."""
-    key = _scope_key(channel_id)
+    key = _scope_key(channel_id, platform_id)
     rows = SnapshotRepo(session).list(Snapshot.scope_key == key, order_by=Snapshot.date)
     metrics = list_metrics(session)
     keys = metric_keys or [m.key for m in metrics]

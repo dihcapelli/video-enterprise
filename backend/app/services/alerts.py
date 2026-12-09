@@ -67,6 +67,10 @@ def task_alerts(task: Task, cfg: dict, today: date | None = None) -> list[dict]:
 def all_alerts(session: Session, director_id: int | None = None, channel_id: int | None = None) -> list[dict]:
     cfg = settings_svc.get_all(session)
     stages = {s.id: s for s in StageRepo(session).list()}
+    from ..repositories import PlatformRepo
+    from . import platforms as platforms_svc
+
+    plats = {p.id: platforms_svc.label(p) for p in PlatformRepo(session).list()}
     channels = {c.id: c for c in ChannelRepo(session).list()}
     out: list[dict] = []
 
@@ -86,6 +90,8 @@ def all_alerts(session: Session, director_id: int | None = None, channel_id: int
         for a in item_alerts(it, stages.get(it.stage_id), cfg):
             a["title"] = it.title
             a["channel_name"] = ch.name if ch else ""
+            a["platform_id"] = it.platform_id
+            a["platform_label"] = plats.get(it.platform_id, "")
             out.append(a)
 
     for t in TaskRepo(session).list(Task.status == "open",

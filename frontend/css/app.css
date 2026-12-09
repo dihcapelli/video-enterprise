@@ -255,7 +255,7 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 /* ---------- navegação inferior (mobile) ---------- */
 .bottomnav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   background: var(--bg-2); border-top: var(--px) solid #000; box-shadow: 0 calc(-1 * var(--px)) 0 var(--line);
   padding-bottom: var(--safe-b);
 }
@@ -265,7 +265,7 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 body.no-nav .bottomnav { display: none; }
 
 @media (min-width: 900px) {
-  .bottomnav { left: 50%; right: auto; transform: translateX(-50%); width: 520px; bottom: 12px; border: var(--px) solid #000; box-shadow: inset 0 0 0 2px var(--line), 6px 6px 0 rgba(0,0,0,.45); padding-bottom: 0; }
+  .bottomnav { left: 50%; right: auto; transform: translateX(-50%); width: 620px; bottom: 12px; border: var(--px) solid #000; box-shadow: inset 0 0 0 2px var(--line), 6px 6px 0 rgba(0,0,0,.45); padding-bottom: 0; }
 }
 @media (max-width: 600px) {
   body { font-size: 20px; }
@@ -279,3 +279,62 @@ body.no-nav .bottomnav { display: none; }
   .menu-grid { grid-template-columns: repeat(2, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---------- plataformas (times multiplataforma) ---------- */
+.pf { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-pixel); font-size: 7px; line-height: 1;
+  padding: 4px 6px; border: 2px solid #000; color: #000; background: var(--pf, #9aa6c8); white-space: nowrap; }
+.pf b { font-weight: normal; background: rgba(0,0,0,.25); color: #fff; padding: 1px 3px; }
+.dept-head { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: start; }
+.dept-stats { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 8px; }
+.dept-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 14px; }
+.pf-block { background: var(--bg-2); border: var(--px) solid #000; box-shadow: inset 0 0 0 2px var(--line); padding: 12px; min-width: 0;
+  border-top: 8px solid var(--pf, var(--line)); display: flex; flex-direction: column; gap: 10px; }
+.pf-block h3 { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; }
+.pf-block .sub { font-family: var(--font-pixel); font-size: 7px; color: var(--ink-dim); margin: 6px 0 2px; text-transform: uppercase; }
+.pf-block .list > li { padding: 5px 2px; font-size: 19px; }
+.pf-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 6px; }
+.pf-kpis div { background: var(--panel); border: 2px solid #000; padding: 4px 6px; font-size: 16px; }
+.pf-kpis b { display: block; font-family: var(--font-pixel); font-size: 9px; color: var(--gold); margin-top: 3px; word-break: break-all; }
+.pf-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.pf-filter .btn.active { background: #a07b12; }
+
+/* ---------- TI & IA ---------- */
+.agent-card { display: flex; flex-direction: column; gap: 8px; }
+.agent-card .head { display: flex; gap: 10px; align-items: center; }
+.agent-card .head .ico { width: 34px; height: 34px; flex: none; }
+.agent-card .head h2 { margin: 0; font-size: 10px; line-height: 1.5; word-break: break-word; }
+.st-active { background: var(--green); color: #000; } .st-paused { background: var(--orange); color: #000; }
+.st-draft { background: #55607f; color: #fff; }
+.run-success { color: var(--green); } .run-error { color: var(--red); } .run-running { color: var(--gold); }
+.output { white-space: pre-wrap; word-break: break-word; background: #070b14; border: var(--px) solid #000; box-shadow: inset 0 0 0 2px var(--line);
+  padding: 10px; font-size: 18px; max-height: 420px; overflow: auto; margin: 0; }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.tpl { text-align: left; display: flex; flex-direction: column; gap: 6px; padding: 12px; cursor: pointer; background: var(--panel-2);
+  border: var(--px) solid #000; color: var(--ink); font-family: var(--font-body); font-size: 18px; }
+.tpl:hover { background: #2a3866; }
+.tpl b { font-family: var(--font-pixel); font-size: 9px; font-weight: normal; color: var(--gold); }
+.env-row { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 2px dashed #2c3a66; font-size: 18px; }
+.vars { display: flex; flex-wrap: wrap; gap: 6px; }
+.vars code { background: #070b14; border: 2px solid #000; padding: 1px 5px; font-size: 16px; cursor: pointer; color: var(--blue); }
+@media (max-width: 600px) { .dept-head { grid-template-columns: 1fr; } .bottomnav a span { font-size: 6px; } }
+
+/* ---------- TI & IA: orquestrador ---------- */
+.ai-tabs { margin: -4px 0 14px; }
+.ai-tabs .btn.active { background: #a07b12; }
+.seg { display: flex; gap: 18px; flex-wrap: wrap; }
+.src { font-family: var(--font-body); font-size: 14px; color: var(--ink-dim); text-transform: none; margin-left: 6px; }
+.tool-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.tool-opt { align-items: flex-start; background: #0d1426; border: 2px solid var(--line); padding: 6px 8px; font-size: 17px; }
+.tool-opt span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tool-opt small { font-size: 15px; line-height: 1.1; }
+.tool-opt input { margin-top: 4px; }
+.steps { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 8px; }
+.step { border-left: 4px solid var(--blue, #4aa3ff); background: #0d1426; padding: 6px 10px; }
+.step-final { border-left-color: var(--green); }
+.step-erro { border-left-color: var(--red); }
+.step-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 18px; }
+.step-thought { font-size: 18px; color: var(--ink); margin: 4px 0; }
+.step-io { font-size: 17px; margin-top: 4px; word-break: break-word; }
+.step-io small { font-family: var(--font-pixel); font-size: 8px; color: var(--ink-dim); margin-right: 6px; text-transform: uppercase; }
+.step-io code { white-space: pre-wrap; }
+.step-io summary { cursor: pointer; color: var(--ink-dim); }

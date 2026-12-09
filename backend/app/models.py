@@ -102,6 +102,22 @@ class Channel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
+class ChannelPlatform(Base):
+    """Presença de um time/canal numa plataforma (o canal é um departamento multiplataforma)."""
+
+    __tablename__ = "channel_platforms"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True)
+    platform: Mapped[str] = mapped_column(String(30))  # youtube | tiktok | instagram | ...
+    handle: Mapped[str] = mapped_column(String(80), default="")  # @perfil
+    url: Mapped[str] = mapped_column(String(300), default="")
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
 class ProductionItem(Base):
     """Uma peça de conteúdo (vídeo, post, short...) atravessando o pipeline."""
 
@@ -111,6 +127,10 @@ class ProductionItem(Base):
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True)
     stage_id: Mapped[int | None] = mapped_column(
         ForeignKey("pipeline_stages.id", ondelete="SET NULL"), nullable=True
+    )
+    # Plataforma do time onde o conteúdo será publicado (None = todas/geral).
+    platform_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channel_platforms.id", ondelete="SET NULL"), nullable=True
     )
     title: Mapped[str] = mapped_column(String(160))
     description: Mapped[str] = mapped_column(Text, default="")
@@ -141,6 +161,9 @@ class Task(Base):
     )
     channel_id: Mapped[int | None] = mapped_column(
         ForeignKey("channels.id", ondelete="SET NULL"), nullable=True
+    )
+    platform_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channel_platforms.id", ondelete="SET NULL"), nullable=True
     )
     priority: Mapped[str] = mapped_column(String(10), default="medium")
     xp: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None = usa XP padrão
@@ -210,7 +233,10 @@ class Snapshot(Base):
     channel_id: Mapped[int | None] = mapped_column(
         ForeignKey("channels.id", ondelete="CASCADE"), nullable=True, index=True
     )
-    scope_key: Mapped[str] = mapped_column(String(20))  # "global" | "channel:<id>"
+    platform_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channel_platforms.id", ondelete="CASCADE"), nullable=True
+    )
+    scope_key: Mapped[str] = mapped_column(String(40))  # "global" | "channel:<id>" | "channel:<id>:platform:<id>"
     notes: Mapped[str] = mapped_column(Text, default="")
     director_id: Mapped[int | None] = mapped_column(
         ForeignKey("directors.id", ondelete="SET NULL"), nullable=True
@@ -240,3 +266,52 @@ class AppSetting(Base):
 
     key: Mapped[str] = mapped_column(String(40), primary_key=True)
     value: Mapped[str] = mapped_column(String(200))
+
+
+class Agent(Base):
+    """Robô / agente / script / automação gerenciado no hub de TI & IA."""
+
+    __tablename__ = "agents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(Text, default="")
+    kind: Mapped[str] = mapped_column(String(20), default="agent")  # agent|bot|script|automation|integration
+    runner: Mapped[str] = mapped_column(String(20), default="manual")  # builtin|llm|webhook|script|manual
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # active|paused|draft
+    config: Mapped[str] = mapped_column(Text, default="{}")  # JSON específico do runner
+    trigger: Mapped[str] = mapped_column(String(20), default="manual")  # manual|interval
+    interval_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_action: Mapped[str] = mapped_column(String(20), default="none")  # none|note|task
+    output_module: Mapped[str] = mapped_column(String(20), default="ops")
+    tags: Mapped[str] = mapped_column(String(300), default="")
+    director_id: Mapped[int | None] = mapped_column(
+        ForeignKey("directors.id", ondelete="SET NULL"), nullable=True
+    )
+    channel_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channels.id", ondelete="SET NULL"), nullable=True
+    )
+    platform_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channel_platforms.id", ondelete="SET NULL"), nullable=True
+    )
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_status: Mapped[str] = mapped_column(String(20), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class AgentRun(Base):
+    __tablename__ = "agent_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    agent_id: Mapped[int] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="running")  # running|success|error
+    trigger: Mapped[str] = mapped_column(String(20), default="manual")  # manual|interval|test
+    input: Mapped[str] = mapped_column(Text, default="")
+    output: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    steps: Mapped[str] = mapped_column(Text, default="")  # JSON: log de passos (agentes trabalhadores)
+    director_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)

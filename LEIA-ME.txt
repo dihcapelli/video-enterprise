@@ -24,3 +24,9 @@ SE O WINDOWS AVISAR "O Windows protegeu o computador" (SmartScreen)
   qualquer .bat baixado da internet.
 
 Python 3.12.10 embeddable (python.org) - licenca em runtime\python\LICENSE.txt
+
+AGENTES COM IA LOCAL (OPCIONAL)
+- Instale o Ollama (ollama.com), abra-o e baixe um modelo leve:  ollama pull qwen2.5:3b
+- No Studio: TI & IA > Motor LLM mostra se o Ollama esta online e os modelos instalados.
+- Para usar uma API externa compativel com OpenAI, copie ".env.example" para ".env",
+  preencha LLM_API_BASE_URL, LLM_API_MODEL e LLM_API_KEY e reinicie o Studio.

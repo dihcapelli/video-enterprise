@@ -10,6 +10,7 @@ const VIEWS = {
   channels: () => import("./views/channels.js"),
   pipelines: () => import("./views/pipelines.js"),
   module: () => import("./views/module.js"),
+  ai: () => import("./views/ai.js"),
   data: () => import("./views/data.js"),
   settings: () => import("./views/settings.js"),
 };

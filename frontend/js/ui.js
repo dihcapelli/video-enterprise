@@ -13,8 +13,26 @@ export const LABELS = {
   status: { planning: "Planejamento", active: "Ativo", paused: "Pausado", archived: "Arquivado" },
   module: { production: "Produção", finance: "Financeiro", marketing: "Marketing", data: "Dados", ops: "Operações" },
   kind: { number: "Número", currency: "Moeda", percent: "Percentual" },
-  platform: { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram", kwai: "Kwai", facebook: "Facebook", x: "X", outro: "Outro" },
+  platform: { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram", kwai: "Kwai", facebook: "Facebook",
+    x: "X / Twitter", threads: "Threads", linkedin: "LinkedIn", pinterest: "Pinterest", twitch: "Twitch",
+    podcast: "Podcast", site: "Site / Blog", newsletter: "Newsletter", outro: "Outro" },
+  agentKind: { agent: "Agente de IA", bot: "Robô", script: "Script", automation: "Automação", integration: "Integração" },
+  runner: { llm: "IA (Claude)", builtin: "Ação interna", webhook: "Webhook / API", script: "Script local", manual: "Manual / checklist", worker: "Trabalhador (Ollama/API)" },
+  agentStatus: { active: "Ativo", paused: "Pausado", draft: "Rascunho" },
 };
+
+export const PLATFORM_COLORS = {
+  youtube: "#ff5e6c", tiktok: "#56f0e0", instagram: "#ff7ad9", kwai: "#ffa94d", facebook: "#5fa8ff", x: "#e8ecf8",
+  threads: "#c9cfe0", linkedin: "#4ea3e8", pinterest: "#ff6b6b", twitch: "#b48cff", podcast: "#a3e36b",
+  site: "#f2c94c", newsletter: "#f2c94c", outro: "#9aa6c8",
+};
+export const pfColor = (key) => PLATFORM_COLORS[key] || PLATFORM_COLORS.outro;
+/** Chip de plataforma. p = {platform, label?, handle?}; count opcional. */
+export function pfChip(p, count) {
+  if (!p) return `<span class="pf" style="--pf:#55607f;color:#fff">GERAL</span>`;
+  const name = LABELS.platform[p.platform] || p.platform;
+  return `<span class="pf" style="--pf:${pfColor(p.platform)}" title="${esc(p.label || name)}">${esc(name)}${p.handle ? " " + esc(p.handle) : ""}${count !== undefined ? ` <b>${count}</b>` : ""}</span>`;
+}
 
 export const prioBadge = (p) => `<span class="badge p-${esc(p)}">${esc(LABELS.priority[p] || p)}</span>`;
 export const statusBadge = (s) => `<span class="badge s-${esc(s)}">${esc(LABELS.status[s] || s)}</span>`;
@@ -37,6 +55,12 @@ export function fmtDate(d) {
   if (!d) return "—";
   const [y, m, day] = String(d).slice(0, 10).split("-");
   return `${day}/${m}/${y}`;
+}
+/** Data/hora local a partir de um timestamp UTC do servidor (sem fuso). */
+export function fmtDateTime(ts) {
+  if (!ts) return "—";
+  const d = new Date(/Z|[+-]\d\d:?\d\d$/.test(ts) ? ts : ts + "Z");
+  return d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 

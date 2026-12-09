@@ -122,8 +122,10 @@ def delete_metric(metric_id: int, db: DB):
 @router.get("/snapshots", response_model=list[s.SnapshotOut], tags=["foto-do-dia"])
 def list_snapshots(db: DB, channel_id: int | None = None,
                    scope: str | None = Query(default=None, pattern="^(global|channel)$"),
-                   start: date | None = None, end: date | None = None):
-    return kpis_svc.list_snapshots(db, channel_id, scope, start, end)
+                   start: date | None = None, end: date | None = None,
+                   platform_id: int | None = None, exact: bool = False):
+    """exact=true: só o escopo exato (time todo OU plataforma), sem misturar."""
+    return kpis_svc.list_snapshots(db, channel_id, scope, start, end, platform_id, exact)
 
 
 @router.post("/snapshots", response_model=s.SnapshotOut, status_code=201, tags=["foto-do-dia"])
@@ -133,9 +135,10 @@ def save_snapshot(body: s.SnapshotIn, db: DB, actor: Actor):
 
 
 @router.get("/snapshots/series", tags=["foto-do-dia"])
-def snapshot_series(db: DB, channel_id: int | None = None, metrics: str | None = None):
+def snapshot_series(db: DB, channel_id: int | None = None, metrics: str | None = None,
+                    platform_id: int | None = None):
     keys = [k for k in (metrics or "").split(",") if k] or None
-    return kpis_svc.series(db, channel_id, keys)
+    return kpis_svc.series(db, channel_id, keys, platform_id)
 
 
 @router.get("/snapshots/{snapshot_id}", response_model=s.SnapshotOut, tags=["foto-do-dia"])

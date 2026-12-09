@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from .. import schemas as s
 from ..services import channels as channels_svc
 from ..services import pipelines as pipelines_svc
+from ..services import platforms as platforms_svc
 from ..services import production as production_svc
 from .deps import DB, Actor
 
@@ -16,8 +17,8 @@ router = APIRouter()
 @router.get("/channels", response_model=list[s.ChannelOut], tags=["canais"])
 def list_channels(db: DB, niche: str | None = None, status: str | None = None,
                   director_id: int | None = None, priority: str | None = None,
-                  tag: str | None = None, q: str | None = None):
-    return channels_svc.list_channels(db, niche, status, director_id, priority, tag, q)
+                  tag: str | None = None, q: str | None = None, platform: str | None = None):
+    return channels_svc.list_channels(db, niche, status, director_id, priority, tag, q, platform)
 
 
 @router.get("/channels/facets", tags=["canais"])
@@ -60,6 +61,33 @@ def customize_pipeline(channel_id: int, db: DB):
     p = pipelines_svc.customize_for_channel(db, ch)
     db.commit()
     return pipelines_svc.to_out(db, p)
+
+
+@router.get("/channels/{channel_id}/overview", tags=["canais"])
+def channel_overview(channel_id: int, db: DB):
+    """Departamento completo: tarefas, produção, KPIs e avisos separados por plataforma."""
+    return channels_svc.overview(db, channel_id)
+
+
+@router.get("/channels/{channel_id}/platforms", response_model=list[s.PlatformOut], tags=["canais"])
+def list_platforms(channel_id: int, db: DB):
+    channels_svc.get(db, channel_id)
+    return [platforms_svc.to_out(p) for p in platforms_svc.list_for(db, channel_id)]
+
+
+@router.post("/channels/{channel_id}/platforms", response_model=s.PlatformOut, status_code=201, tags=["canais"])
+def add_platform(channel_id: int, body: s.PlatformIn, db: DB):
+    return platforms_svc.to_out(platforms_svc.create(db, channel_id, body.model_dump()))
+
+
+@router.patch("/platforms/{platform_id}", response_model=s.PlatformOut, tags=["canais"])
+def update_platform(platform_id: int, body: s.PlatformPatch, db: DB):
+    return platforms_svc.to_out(platforms_svc.update(db, platform_id, body.model_dump()))
+
+
+@router.delete("/platforms/{platform_id}", status_code=204, tags=["canais"])
+def delete_platform(platform_id: int, db: DB):
+    platforms_svc.delete(db, platform_id)
 
 
 @router.get("/channels/{channel_id}/board", tags=["produção"])

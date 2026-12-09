@@ -111,6 +111,8 @@ const ICONS = {
          "KAAK..KAAK", "KKAAKKAAKK", ".KAAAAAAK.", "KAKKAAKKAK", ".K.KKKK.K."],
   wrench:["......K.K.", "......KAK.", ".....KAAK.", "....KAAK..", "...KAAK...",
           "..KAAK....", ".KAAK.....", "KAAK......", "KAK.......", "KK........"],
+  robot:["....YY....", "....KK....", ".KKKKKKKK.", ".KAAAAAAK.", ".KABAABAK.",
+         ".KAAAAAAK.", ".KAKKKKAK.", ".KKKKKKKK.", "..KAAAAK..", "..KK..KK.."],
   camera:["..........", "...KKK....", "KKKKKKKKKK", "KAAKKKKAAK", "KAAKBBKAAK",
           "KAKBWBBKAK", "KAAKBBKAAK", "KAAAKKAAAK", "KKKKKKKKKK", ".........."],
 };

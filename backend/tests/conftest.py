@@ -7,8 +7,8 @@ from sqlalchemy.orm import sessionmaker
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.db import Base, get_session, make_engine  # noqa: E402
-from app.main import bootstrap, create_app  # noqa: E402
+from app.db import Base, get_session, make_engine
+from app.main import bootstrap, create_app
 
 
 @pytest.fixture()

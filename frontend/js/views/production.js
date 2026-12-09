@@ -1,11 +1,13 @@
 // Dimensão de Produção: quadro kanban por canal/perfil sobre o pipeline efetivo.
 import { api } from "../api.js";
-import { LABELS, alertDot, confirmBox, esc, fmtDate, formModal, prioBadge, statusBadge, toastErr } from "../ui.js";
+import { LABELS, alertDot, confirmBox, esc, fmtDate, formModal, pfChip, prioBadge, statusBadge, toastErr } from "../ui.js";
 import { advanceItem, alertsList, directorOptions, itemAlertsHtml, toggleBlock, worstLevel } from "./shared.js";
 
-function itemForm(ctx, it = {}) {
+function itemForm(ctx, it = {}, platforms = []) {
   return [
     { name: "title", label: "Título", value: it.title, required: true, full: true },
+    { name: "platform_id", label: "Plataforma", type: "select", numeric: true, value: it.platform_id ?? "",
+      options: [["", "— geral (todas) —"], ...platforms.map((p) => [p.id, p.label])] },
     { name: "director_id", label: "Responsável", type: "select", numeric: true, value: it.director_id ?? "",
       options: directorOptions(ctx, "— do canal —") },
     { name: "priority", label: "Prioridade", type: "select", value: it.priority || "medium", options: Object.entries(LABELS.priority) },
@@ -14,11 +16,12 @@ function itemForm(ctx, it = {}) {
   ];
 }
 
-function card(it, ctx, isFirst) {
+function card(it, ctx, isFirst, platforms) {
   const lvl = worstLevel(it.alerts);
+  const pf = platforms.find((p) => p.id === it.platform_id);
   return `<article class="card ${lvl}" draggable="true" data-item="${it.id}">
     <div class="card-title">${it.blocked ? "⛔ " : ""}${esc(it.title)}</div>
-    <div class="row" style="gap:6px">${prioBadge(it.priority)}
+    <div class="row" style="gap:6px">${pfChip(pf || null)} ${prioBadge(it.priority)}
       <small>${it.director_id ? esc(ctx.directorName(it.director_id)) : "sem resp."}</small>
       ${it.due_date ? `<small>· ${fmtDate(it.due_date)}</small>` : ""}</div>
     ${itemAlertsHtml(it.alerts)}
@@ -40,6 +43,7 @@ export async function render(el, params, ctx) {
     return;
   }
   let channelId = Number(params[0]) || channels[0].id;
+  let pfFilter = sessionStorage.getItem(`studio.pf.${params[0] || ""}`) || "all";
   if (!channels.some((c) => c.id === channelId)) channelId = channels[0].id;
 
   const load = async () => {
@@ -50,6 +54,9 @@ export async function render(el, params, ctx) {
     const items = b.columns.flatMap((c) => c.items);
     el._items = [...items, ...b.done];
     const ch = b.channel;
+    el._platforms = ch.platforms;
+    const show = (it) => pfFilter === "all" || (pfFilter === "general" ? !it.platform_id : String(it.platform_id) === pfFilter);
+    const count = (pred) => items.filter(pred).length;
     const prodAlerts = alerts.filter((a) => a.item_id);
     el.innerHTML = `
       <div class="page-head">
@@ -65,7 +72,7 @@ export async function render(el, params, ctx) {
           <div class="row">
             <h2 style="margin:0">${esc(ch.name)}</h2>
             ${statusBadge(ch.status)} ${prioBadge(ch.priority)}
-            <span class="tag">${esc(LABELS.platform[ch.platform] || ch.platform)}</span>
+            ${(ch.platforms || []).map((p) => pfChip(p)).join(" ")}
             ${ch.niche ? `<span class="tag">${esc(ch.niche)}</span>` : ""}
           </div>
           <div class="row">
@@ -75,11 +82,16 @@ export async function render(el, params, ctx) {
           </div>
         </div>
       </section>
+      <nav class="pf-filter" aria-label="Filtrar por plataforma">
+        <button class="btn sm ${pfFilter === "all" ? "active" : ""}" data-pf="all">Todas <span class="dim">(${items.length})</span></button>
+        ${ch.platforms.map((p) => `<button class="btn sm ${pfFilter === String(p.id) ? "active" : ""}" data-pf="${p.id}">${esc(p.label)} <span class="dim">(${count((i) => i.platform_id === p.id)})</span></button>`).join("")}
+        <button class="btn sm ${pfFilter === "general" ? "active" : ""}" data-pf="general">Geral <span class="dim">(${count((i) => !i.platform_id)})</span></button>
+      </nav>
       <div class="board" id="board">
         ${b.columns.map((col, idx) => `<section class="col" data-stage="${col.stage.id}">
-          <div class="col-head"><h3>${idx + 1}. ${esc(col.stage.name)}</h3><span class="badge">${col.items.length}</span></div>
+          <div class="col-head"><h3>${idx + 1}. ${esc(col.stage.name)}</h3><span class="badge">${col.items.filter(show).length}</span></div>
           <div class="col-meta">SLA ${col.stage.sla_days}d · +${col.stage.xp_reward} XP</div>
-          ${col.items.map((it) => card(it, ctx, idx === 0)).join("") || `<p class="empty" style="padding:8px">—</p>`}
+          ${col.items.filter(show).map((it) => card(it, ctx, idx === 0, ch.platforms)).join("") || `<p class="empty" style="padding:8px">—</p>`}
         </section>`).join("")}
       </div>
       <p class="dim" style="font-size:17px">Dica: "Concluir" finaliza a etapa e concede XP (uma vez por etapa). Arrastar um card só reposiciona, sem XP.</p>
@@ -119,8 +131,13 @@ export async function render(el, params, ctx) {
     const t = e.target;
     const find = (id) => el._items.find((i) => i.id === Number(id));
     try {
-      if (t.closest("[data-new]")) {
-        const ok = await formModal({ title: "Novo item de produção", fields: itemForm(ctx), submitLabel: "Criar",
+      if (t.closest("[data-pf]")) {
+        pfFilter = t.closest("[data-pf]").dataset.pf;
+        sessionStorage.setItem(`studio.pf.${params[0] || ""}`, pfFilter);
+        load();
+      } else if (t.closest("[data-new]")) {
+        const pre = /^\d+$/.test(pfFilter) ? { platform_id: Number(pfFilter) } : {};
+        const ok = await formModal({ title: "Novo item de produção", fields: itemForm(ctx, pre, el._platforms), submitLabel: "Criar",
           onSubmit: (d) => api.post("/items", { ...d, channel_id: channelId }) });
         if (ok) load();
       } else if (t.closest("[data-adv]")) {
@@ -131,7 +148,7 @@ export async function render(el, params, ctx) {
         if (await toggleBlock(find(t.closest("[data-block]").dataset.block))) load();
       } else if (t.closest("[data-edit]")) {
         const it = find(t.closest("[data-edit]").dataset.edit);
-        const ok = await formModal({ title: "Editar item", fields: itemForm(ctx, it),
+        const ok = await formModal({ title: "Editar item", fields: itemForm(ctx, it, el._platforms),
           extraActions: [{ label: "Excluir", cls: "danger", onClick: async () => {
             if (!(await confirmBox(`Excluir "${it.title}"?`, "Excluir"))) return false;
             await api.del(`/items/${it.id}`); return true; } }],
