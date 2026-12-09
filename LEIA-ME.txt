@@ -1,0 +1,26 @@
+STUDIO 16-BIT - VERSAO PORTATIL (Windows 10/11 64-bit)
+=====================================================
+
+COMO USAR
+  1. Extraia este zip numa pasta (Documentos, pendrive, etc.).
+     Nao rode de dentro do zip.
+  2. Clique duas vezes em "Iniciar Studio.bat".
+     O navegador abre sozinho em http://localhost:8000
+  3. Para encerrar, feche a janela preta.
+
+  Nao precisa instalar Python nem nada: tudo esta em runtime\python.
+
+ACESSO PELA REDE (outros diretores)
+  Use "Iniciar Studio (rede local).bat" e acesse dos outros aparelhos
+  http://IP-DESTA-MAQUINA:8000  (o Windows pode pedir para liberar no firewall).
+
+SEUS DADOS
+  Ficam em data\studio.db (criado no primeiro uso).
+  Para levar para outro computador ou fazer backup, copie a pasta inteira
+  (ou so o arquivo data\studio.db).
+
+SE O WINDOWS AVISAR "O Windows protegeu o computador" (SmartScreen)
+  Clique em "Mais informacoes" > "Executar assim mesmo". Isso acontece com
+  qualquer .bat baixado da internet.
+
+Python 3.12.10 embeddable (python.org) - licenca em runtime\python\LICENSE.txt

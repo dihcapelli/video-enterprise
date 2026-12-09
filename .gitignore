@@ -7,3 +7,6 @@ data/
 .pytest_cache/
 .ruff_cache/
 .env
+runtime/
+dist/
+*.zip
