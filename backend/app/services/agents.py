@@ -52,7 +52,7 @@ BUILTIN_ACTIONS = {
     "kpi_report": "Relatório de KPIs (última Foto do Dia por escopo + produção)",
     "alerts_digest": "Resumo de avisos (bloqueados, atrasados, parados)",
     "production_digest": "Resumo da produção por etapa e plataforma",
-    "backup_db": "Backup do banco de dados (SQLite) em data/backups",
+    "backup_db": "Backup do banco de dados (SQLite) em data/backups; no PostgreSQL use o backup do provedor",
 }
 DEFAULT_MODEL = "claude-opus-5-5"
 VARIABLES = {
@@ -503,7 +503,8 @@ def _run_builtin(session, a, cfg, ctx) -> str:
 
         url = settings.database_url
         if not url.startswith("sqlite:///") or ":memory:" in url:
-            raise Invalid("Backup automático disponível apenas para SQLite em arquivo")
+            raise Invalid("Backup automático disponível apenas para SQLite em arquivo. No PostgreSQL "
+                          "(ex.: Supabase) use os backups do provedor ou pg_dump.")
         src = Path(url.replace("sqlite:///", "", 1))
         dest_dir = DATA_DIR / "backups"
         dest_dir.mkdir(parents=True, exist_ok=True)

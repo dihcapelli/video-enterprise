@@ -14,8 +14,38 @@ class Base(DeclarativeBase):
     pass
 
 
+def normalize_url(url: str) -> str:
+    """Aceita as URLs copiadas de painéis (Supabase, Neon, Render...).
+
+    - postgres:// e postgresql:// viram postgresql+psycopg:// (driver psycopg 3);
+    - senha com caracteres especiais (@ : / # ? %) é codificada automaticamente.
+    """
+    from urllib.parse import quote, unquote
+
+    url = url.strip()
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            url = "postgresql+psycopg://" + url[len(prefix):]
+    if not url.startswith("postgresql") or "://" not in url:
+        return url
+    scheme, rest = url.split("://", 1)
+    slash = rest.find("/", rest.rfind("@") + 1)
+    authority, tail = (rest, "") if slash < 0 else (rest[:slash], rest[slash:])
+    if "@" not in authority:
+        return url
+    creds, host = authority.rsplit("@", 1)  # o host vem depois do ÚLTIMO @
+    user, sep, password = creds.partition(":")
+    if sep:
+        creds = f"{user}:{quote(unquote(password), safe='')}"
+    return f"{scheme}://{creds}@{host}{tail}"
+
+
 def make_engine(url: str) -> Engine:
+    url = normalize_url(url)
     kwargs: dict = {}
+    if url.startswith("postgresql"):
+        # poolers (Supabase/PgBouncer) derrubam conexões ociosas: testa antes de usar e recicla
+        kwargs.update(pool_pre_ping=True, pool_recycle=300, pool_size=5, max_overflow=5)
     if url.startswith("sqlite"):
         if ":memory:" not in url:
             DATA_DIR.mkdir(parents=True, exist_ok=True)
