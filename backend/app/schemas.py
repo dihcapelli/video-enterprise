@@ -420,7 +420,7 @@ class SettingsPatch(BaseModel):
 
 # ---------- TI & IA: agentes ----------
 AgentKind = Literal["agent", "bot", "script", "automation", "integration"]
-AgentRunner = Literal["builtin", "llm", "webhook", "script", "manual"]
+AgentRunner = Literal["builtin", "llm", "webhook", "script", "manual", "worker"]
 AgentStatus = Literal["active", "paused", "draft"]
 
 
@@ -470,4 +470,30 @@ class FromTemplateIn(BaseModel):
 
 
 class RunIn(BaseModel):
-    input: str = Field(default="", max_length=20000)
+    input: str = Field(default="", max_length=200000)
+
+
+# ---------------------------------------------------------------- motor LLM / orquestrador
+class LlmConfigIn(BaseModel):
+    mode: Literal["local", "api"] | None = None
+    local_base_url: str | None = Field(default=None, max_length=200)
+    local_model: str | None = Field(default=None, max_length=120)
+    api_base_url: str | None = Field(default=None, max_length=200)
+    api_model: str | None = Field(default=None, max_length=120)
+    api_key_env: str | None = Field(default=None, max_length=60, pattern=r"^[A-Z_][A-Z0-9_]*$")
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    max_tokens: int | None = Field(default=None, ge=16, le=32000)
+    timeout: int | None = Field(default=None, ge=5, le=1800)
+    fallback: bool | None = None
+    json_retries: int | None = Field(default=None, ge=0, le=5)
+
+
+class LlmTestIn(BaseModel):
+    mode: Literal["local", "api"] | None = None
+    model: str | None = Field(default=None, max_length=120)
+
+
+class ArchitectIn(BaseModel):
+    objetivo: str = Field(min_length=5, max_length=4000)
+    mode: Literal["local", "api"] | None = None
+    model: str | None = Field(default=None, max_length=120)

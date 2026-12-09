@@ -2,6 +2,7 @@
 // Lista com filtros, modelos prontos, editor por tipo de execução, execução manual e histórico.
 import { api } from "../api.js";
 import { LABELS, confirmBox, esc, fmtDateTime, modal, toast, toastErr } from "../ui.js";
+import { aiTabs, specFieldsHtml, stepsHtml } from "./ai_workers.js";
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
@@ -15,7 +16,8 @@ const triggerText = (a) => (a.trigger === "interval" && a.interval_minutes
   : "manual");
 
 export async function render(el, params, ctx) {
-  if (params[0]) return renderDetail(el, Number(params[0]), ctx);
+  if (params[0] && /^\d+$/.test(params[0])) return renderDetail(el, Number(params[0]), ctx);
+  if (params[0]) return (await import("./ai_workers.js")).render(el, params[0], ctx);
   const [meta, channels] = await Promise.all([api.get("/agents/meta"), api.get("/channels")]);
   const st = meta.stats;
   const filters = JSON.parse(sessionStorage.getItem("studio.aiFilters") || "{}");
@@ -25,6 +27,7 @@ export async function render(el, params, ctx) {
   el.innerHTML = `
     <div class="page-head"><h1><i class="ico" data-ico="robot" style="width:28px;height:28px"></i> TI & IA</h1>
       <button class="btn primary" data-new>+ Novo agente</button></div>
+    ${aiTabs("")}
     <p class="dim">Hub de robôs, agentes de IA, scripts e automações. Configure, conecte a um time/plataforma, execute e acompanhe o histórico.</p>
     <section class="grid cols-4" style="margin-bottom:16px">
       ${[["Agentes", st.total], ["Ativos", st.active], ["Agendados", st.scheduled], ["Execuções 24h", st.runs_24h], ["Erros 24h", st.errors_24h]]
@@ -127,6 +130,7 @@ function showRun(r) {
   modal({ title: `${r.agent_name} · ${fmtDateTime(r.started_at)}`, wide: true,
     body: `<p>${runDot(r.status)} <b>${esc(r.status)}</b> · ${esc(r.trigger)}${r.duration_ms != null ? ` · ${(r.duration_ms / 1000).toFixed(1)}s` : ""}</p>
       ${r.input ? `<label>Entrada</label><pre class="output">${esc(r.input)}</pre>` : ""}
+      ${r.steps?.length ? `<label style="margin-top:10px">Passos</label>${stepsHtml(r.steps)}` : ""}
       <label style="margin-top:10px">${r.status === "error" ? "Erro" : "Saída"}</label>
       <pre class="output">${esc(r.status === "error" ? r.error : r.output) || "(vazio)"}</pre>`,
     actions: [{ label: "Copiar", cls: "ghost", onClick: () => { navigator.clipboard?.writeText(r.output || r.error || ""); toast("Copiado"); return false; } },
@@ -149,7 +153,7 @@ async function runModal(a) {
         out.innerHTML = `<p class="pixel run-running">Executando... (agentes de IA podem levar alguns minutos)</p>`;
         try {
           last = await api.post(`/agents/${a.id}/run`, { input: root.querySelector("#run-input").value });
-          out.innerHTML = `<label>${runDot(last.status)} ${last.status === "error" ? "Erro" : "Saída"} · ${(last.duration_ms / 1000).toFixed(1)}s</label>
+          out.innerHTML = `${stepsHtml(last.steps)}<label>${runDot(last.status)} ${last.status === "error" ? "Erro" : "Saída"} · ${(last.duration_ms / 1000).toFixed(1)}s</label>
             <pre class="output">${esc(last.status === "error" ? last.error : last.output) || "(vazio)"}</pre>`;
           toast(last.status === "success" ? "Execução concluída" : "Execução falhou", last.status === "success" ? "xp" : "err");
         } finally { btn.disabled = false; btn.textContent = "▶ Executar de novo"; }
@@ -216,6 +220,12 @@ function configHtml(runner, cfg, meta) {
     ${field("Argumentos", inp("cfg.args", cfg.args, `data-var-target placeholder='"{{canal}}"'`), true)}
     <div class="field" style="grid-column:1/-1">${vars}
       <small class="dim">O script recebe a entrada pelo stdin e o contexto completo em JSON na variável STUDIO_CONTEXT.</small></div>`;
+  if (runner === "worker") return `
+    ${specFieldsHtml(cfg, meta.worker_tools, "cfg.")}
+    ${field("Motor", sel("cfg.modo", cfg.modo || "", [["", "Padrão do motor (aba Motor LLM)"], ["local", "Local (Ollama)"], ["api", "API externa"]]))}
+    ${field("Modelo (vazio = do motor)", inp("cfg.modelo", cfg.modelo, `placeholder="ex.: qwen2.5:7b"`))}
+    ${field("Temperatura (vazio = do motor)", inp("cfg.temperatura", cfg.temperatura ?? "", `type="number" step="0.1" min="0" max="2"`))}
+    <p class="dim" style="grid-column:1/-1;font-size:16px">Gere agentes a partir de uma demanda na aba <a href="#/ai/criar">Criador</a> e acompanhe os passos no <a href="#/ai/executar">Executor</a>.</p>`;
   return field("Procedimento / checklist", txt("cfg.instructions", cfg.instructions, `style="min-height:160px"`), true);
 }
 
@@ -230,6 +240,7 @@ function readEditor(root) {
     else if (input.type === "number") cfg[key] = input.value === "" ? null : Number(input.value);
     else cfg[key] = input.value;
   });
+  if (runner === "worker") cfg.ferramentas = [...root.querySelectorAll("[data-tool]:checked")].map((c) => c.dataset.tool);
   if (runner === "webhook") {
     try { cfg.headers = JSON.parse(cfg.headers || "{}"); } catch { throw new Error("Cabeçalhos: JSON inválido"); }
   }
@@ -340,7 +351,7 @@ async function renderDetail(el, id, ctx) {
         el.querySelector("#run-out").innerHTML = `<p class="pixel run-running">Executando... (agentes de IA podem levar alguns minutos)</p>`;
         try {
           const r = await api.post(`/agents/${id}/run`, { input: el.querySelector("#run-input").value });
-          el.querySelector("#run-out").innerHTML = `<label>${runDot(r.status)} ${r.status === "error" ? "Erro" : "Saída"} · ${(r.duration_ms / 1000).toFixed(1)}s</label>
+          el.querySelector("#run-out").innerHTML = `${stepsHtml(r.steps)}<label>${runDot(r.status)} ${r.status === "error" ? "Erro" : "Saída"} · ${(r.duration_ms / 1000).toFixed(1)}s</label>
             <pre class="output">${esc(r.status === "error" ? r.error : r.output) || "(vazio)"}</pre>
             ${r.status === "success" && a.output_action !== "none" ? `<small class="up">Resultado enviado para ${esc(LABELS.module[a.output_module])} (${a.output_action === "note" ? "nota" : "tarefa"}).</small>` : ""}`;
           toast(r.status === "success" ? "Execução concluída" : "Execução falhou", r.status === "success" ? "xp" : "err");

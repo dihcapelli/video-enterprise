@@ -7,6 +7,8 @@ Cada agente tem um *runner* (como executa) e uma configuração JSON:
 - webhook  : faz uma requisição HTTP (n8n, Make, Zapier, APIs próprias, LLMs locais)
 - script   : roda um script local da pasta agents/scripts (desligado por padrão)
 - manual   : procedimento/checklist executado por uma pessoa; a "execução" só registra
+- worker   : agente trabalhador do orquestrador (motor LLM híbrido Ollama/API + ferramentas do
+             catálogo fechado, em loop com limite de passos); ver services/workers.py
 
 Segredos nunca ficam no banco: a configuração guarda apenas o NOME de variáveis de
 ambiente (ex.: ANTHROPIC_API_KEY) e `${NOME}` em URLs/cabeçalhos de webhooks.
@@ -40,12 +42,12 @@ from ..repositories import (
     SettingRepo,
     TaskRepo,
 )
-from .errors import Conflict, Invalid, NotFound
+from .errors import Conflict, DomainError, Invalid, NotFound
 
 SCRIPTS_DIR = ROOT_DIR / "agents" / "scripts"
 MAX_OUTPUT = 20000
 KINDS = ["agent", "bot", "script", "automation", "integration"]
-RUNNERS = ["builtin", "llm", "webhook", "script", "manual"]
+RUNNERS = ["builtin", "llm", "webhook", "script", "manual", "worker"]
 BUILTIN_ACTIONS = {
     "kpi_report": "Relatório de KPIs (última Foto do Dia por escopo + produção)",
     "alerts_digest": "Resumo de avisos (bloqueados, atrasados, parados)",
@@ -74,6 +76,8 @@ DEFAULT_CONFIG: dict[str, dict] = {
     "webhook": {"url": "", "method": "POST", "headers": {}, "body_template": "", "timeout": 30},
     "script": {"script": "", "args": "", "timeout": 120},
     "manual": {"instructions": ""},
+    "worker": {"papel": "", "system_prompt": "", "ferramentas": [], "passos_execucao": [],
+               "criterio_conclusao": "", "max_steps": 8, "modo": "", "modelo": "", "temperatura": None},
 }
 
 TEMPLATES = [
@@ -119,6 +123,14 @@ TEMPLATES = [
     {"key": "script", "name": "Script local (Python)", "kind": "script", "runner": "script",
      "description": "Executa um script da pasta agents/scripts (requer ALLOW_SCRIPT_AGENTS=1).",
      "config": {"script": "exemplo_ola.py", "args": "\"{{canal}}\""}},
+    {"key": "worker", "name": "Agente trabalhador (Ollama/API)", "kind": "agent", "runner": "worker",
+     "description": "Agente com plano, ferramentas do catálogo e loop de execução no motor LLM híbrido.",
+     "config": {"papel": "Revisor de documentos",
+                "system_prompt": "Você revisa documentos enviados na entrada, aponta divergências e inconsistências "
+                                 "com a linha de origem e não inventa dados. Responda em português.",
+                "ferramentas": ["analisar_texto", "comparar_textos", "gerar_relatorio"],
+                "passos_execucao": ["Analisar a entrada", "Comparar os documentos", "Montar o relatório final"],
+                "criterio_conclusao": "Relatório com todas as divergências encontradas entregue.", "max_steps": 6}},
     {"key": "checklist", "name": "Procedimento manual / checklist", "kind": "automation", "runner": "manual",
      "description": "Documente um processo e registre cada vez que ele for feito.",
      "config": {"instructions": "1. ...\n2. ...\n3. ..."}},
@@ -190,6 +202,8 @@ def _normalize(session: Session, data: dict, current: Agent | None = None) -> di
             raise Invalid("Configuração deve ser um objeto JSON")
         if runner == "builtin" and cfg.get("action") and cfg["action"] not in BUILTIN_ACTIONS:
             raise Invalid("Ação interna desconhecida")
+        if runner == "worker":
+            _validate_worker_cfg(cfg)
         if runner == "webhook" and isinstance(cfg.get("headers"), str):
             try:
                 cfg["headers"] = json.loads(cfg["headers"] or "{}")
@@ -212,6 +226,34 @@ def _normalize(session: Session, data: dict, current: Agent | None = None) -> di
     if data.get("channel_id") and not ChannelRepo(session).get(data["channel_id"]):
         raise Invalid("Canal/time inválido")
     return data
+
+
+def _validate_worker_cfg(cfg: dict) -> None:
+    """Validação leve ao salvar (rascunhos podem estar incompletos; a completa ocorre ao executar)."""
+    from . import workers
+
+    cfg["ferramentas"] = workers.parse_tools(cfg.get("ferramentas"))
+    unknown = [t for t in cfg["ferramentas"] if t not in workers.REGISTRY.names()]
+    if unknown:
+        raise Invalid(f"Ferramentas fora do catálogo: {', '.join(unknown)}")
+    if isinstance(cfg.get("passos_execucao"), str):
+        cfg["passos_execucao"] = workers._lines(cfg["passos_execucao"])
+    try:
+        steps = int(cfg.get("max_steps") or 8)
+    except (TypeError, ValueError) as e:
+        raise Invalid("Máximo de passos deve ser um número") from e
+    if not 1 <= steps <= workers.MAX_STEPS_LIMIT:
+        raise Invalid(f"Máximo de passos entre 1 e {workers.MAX_STEPS_LIMIT}")
+    cfg["max_steps"] = steps
+    if cfg.get("modo") not in (None, "", "local", "api"):
+        raise Invalid("Modo do motor deve ser vazio (padrão), 'local' ou 'api'")
+    if cfg.get("temperatura") in ("", None):
+        cfg["temperatura"] = None
+    else:
+        try:
+            cfg["temperatura"] = float(cfg["temperatura"])
+        except (TypeError, ValueError) as e:
+            raise Invalid("Temperatura deve ser um número") from e
 
 
 def list_agents(session: Session, kind: str | None = None, status: str | None = None,
@@ -292,8 +334,15 @@ def run_to_out(session: Session, r: AgentRun, names: dict[int, str] | None = Non
         "id": r.id, "agent_id": r.agent_id, "agent_name": names.get(r.agent_id, "?"), "status": r.status,
         "trigger": r.trigger, "input": r.input, "output": r.output, "error": r.error,
         "director_id": r.director_id, "started_at": r.started_at, "finished_at": r.finished_at,
-        "duration_ms": r.duration_ms,
+        "duration_ms": r.duration_ms, "steps": _steps(r),
     }
+
+
+def _steps(r: AgentRun) -> list:
+    try:
+        return json.loads(r.steps or "[]")
+    except json.JSONDecodeError:
+        return []
 
 
 def list_runs(session: Session, agent_id: int | None = None, limit: int = 30) -> list[dict]:
@@ -364,8 +413,10 @@ def execute(session: Session, agent_id: int, input_text: str = "", director_id: 
     a.last_run_at, a.last_status = utcnow(), "running"
     session.commit()
     t0 = time.monotonic()
+    steps: list[dict] = []
     try:
         ctx = build_context(session, a, input_text, director_id)
+        ctx["_steps"] = steps
         output = RUNNERS_IMPL[a.runner](session, a, _cfg(a), ctx)
         run.status, run.output = "success", (output or "")[:MAX_OUTPUT]
         _apply_output(session, a, run.output, director_id)
@@ -373,7 +424,10 @@ def execute(session: Session, agent_id: int, input_text: str = "", director_id: 
         session.rollback()
         run = AgentRunRepo(session).get(run.id)
         a = get(session, agent_id)
-        run.status, run.error = "error", f"{type(e).__name__}: {e}"[:MAX_OUTPUT]
+        msg = e.message if isinstance(e, DomainError) else f"{type(e).__name__}: {e}"
+        run.status, run.error = "error", msg[:MAX_OUTPUT]
+    if steps:
+        run.steps = json.dumps(steps, ensure_ascii=False, default=str)[:200000]
     run.finished_at = utcnow()
     run.duration_ms = int((time.monotonic() - t0) * 1000)
     a.last_status = run.status
@@ -580,8 +634,15 @@ def _run_script(session, a, cfg, ctx) -> str:
     return out.strip()
 
 
+def _run_worker(session: Session, a: Agent, cfg: dict, ctx: dict) -> str:
+    from . import workers
+
+    data = {k: v for k, v in ctx.items() if not k.startswith("_")}
+    return workers.run_worker(session, cfg, a.name, ctx.get("input", ""), data, ctx["_steps"])
+
+
 RUNNERS_IMPL = {"manual": _run_manual, "builtin": _run_builtin, "llm": _run_llm,
-                "webhook": _run_webhook, "script": _run_script}
+                "webhook": _run_webhook, "script": _run_script, "worker": _run_worker}
 
 
 # ---------------------------------------------------------------- conexões / agendador

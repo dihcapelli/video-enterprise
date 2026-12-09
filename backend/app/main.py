@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .api import agents as agents_api
-from .api import core, management, production
+from .api import core, llm, management, production
 from .config import FRONTEND_DIR, settings
 from .db import SessionLocal, init_db
 from .services import agents, platforms, seed
@@ -87,7 +87,7 @@ def create_app(auto_init: bool = True) -> FastAPI:
     def health():
         return {"status": "ok", "version": __version__}
 
-    for r in (core.router, production.router, management.router, agents_api.router):
+    for r in (core.router, production.router, management.router, agents_api.router, llm.router):
         app.include_router(r, prefix="/api")
 
     if settings.serve_frontend and FRONTEND_DIR.exists():

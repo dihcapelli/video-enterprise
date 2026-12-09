@@ -317,3 +317,24 @@ body.no-nav .bottomnav { display: none; }
 .vars { display: flex; flex-wrap: wrap; gap: 6px; }
 .vars code { background: #070b14; border: 2px solid #000; padding: 1px 5px; font-size: 16px; cursor: pointer; color: var(--blue); }
 @media (max-width: 600px) { .dept-head { grid-template-columns: 1fr; } .bottomnav a span { font-size: 6px; } }
+
+/* ---------- TI & IA: orquestrador ---------- */
+.ai-tabs { margin: -4px 0 14px; }
+.ai-tabs .btn.active { background: #a07b12; }
+.seg { display: flex; gap: 18px; flex-wrap: wrap; }
+.src { font-family: var(--font-body); font-size: 14px; color: var(--ink-dim); text-transform: none; margin-left: 6px; }
+.tool-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.tool-opt { align-items: flex-start; background: #0d1426; border: 2px solid var(--line); padding: 6px 8px; font-size: 17px; }
+.tool-opt span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tool-opt small { font-size: 15px; line-height: 1.1; }
+.tool-opt input { margin-top: 4px; }
+.steps { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 8px; }
+.step { border-left: 4px solid var(--blue, #4aa3ff); background: #0d1426; padding: 6px 10px; }
+.step-final { border-left-color: var(--green); }
+.step-erro { border-left-color: var(--red); }
+.step-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 18px; }
+.step-thought { font-size: 18px; color: var(--ink); margin: 4px 0; }
+.step-io { font-size: 17px; margin-top: 4px; word-break: break-word; }
+.step-io small { font-family: var(--font-pixel); font-size: 8px; color: var(--ink-dim); margin-right: 6px; text-transform: uppercase; }
+.step-io code { white-space: pre-wrap; }
+.step-io summary { cursor: pointer; color: var(--ink-dim); }

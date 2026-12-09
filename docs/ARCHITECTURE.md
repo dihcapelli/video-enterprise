@@ -36,11 +36,13 @@ backend/app/
   repositories/      acesso a dados
   services/          xp, directors, pipelines, channels, production, tasks,
                      alerts, finance (+notas), kpis (Foto do Dia X), room, settings, seed,
-                     platforms (plataformas do time), agents (hub TI & IA)
+                     platforms (plataformas do time), agents (hub TI & IA),
+                     llm_provider (motor Ollama/API), worker_tools (catálogo), workers (arquiteto + executor)
   api/               core.py (diretores, sala, ajustes, alertas)
                      production.py (canais, pipelines, itens)
                      management.py (tarefas, financeiro, notas, KPIs, snapshots)
                      agents.py (agentes, modelos, execuções)
+                     llm.py (motor LLM, arquiteto, catálogo de ferramentas)
 backend/tests/       pytest (regras de XP, pipelines, alertas, snapshots)
 frontend/
   index.html, manifest.webmanifest, sw.js, icons/
@@ -50,7 +52,7 @@ frontend/
   js/ui.js           modal, toast, formulários, formatação
   js/sprites.js      personagens e ícones pixel art (SVG)
   js/pixelchart.js   gráficos em canvas
-  js/views/          select, room, production, channels, pipelines, module, data, ai, settings, shared
+  js/views/          select, room, production, channels, pipelines, module, data, ai, ai_workers, settings, shared
 ```
 
 ## Modelo de dados
@@ -68,7 +70,7 @@ frontend/
 | `metric_definitions` | campos configuráveis da Foto do Dia X |
 | `snapshots` / `snapshot_values` | Foto do Dia X: (data, escopo) único; escopo = global, time ou time+plataforma |
 | `agents` | robôs/agentes: tipo, execução (llm, builtin, webhook, script, manual), config JSON (sem segredos), gatilho manual/intervalo, destino do resultado, escopo time/plataforma |
-| `agent_runs` | histórico de execuções (entrada, saída, erro, duração); mantém as 200 últimas por agente |
+| `agent_runs` | histórico de execuções (entrada, saída, erro, duração, `steps` = log JSON dos passos do trabalhador); mantém as 200 últimas por agente |
 | `app_settings` | XP padrão, curva de level, limites de alerta, moeda |
 
 ## Regras principais
@@ -77,6 +79,7 @@ frontend/
 - **Alertas** (calculados, não armazenados): bloqueado e prazo vencido = crítico; prazo próximo, SLA da etapa estourado e item parado = atenção; canal ativo sem produção e tarefa vencendo = info.
 - **Plataformas**: itens, tarefas e fotos do dia podem ter `platform_id` (sempre de uma plataforma do próprio time). Remover uma plataforma torna seus itens/tarefas gerais do time. Bancos antigos ganham as colunas por `db.migrate()`.
 - **Agentes**: executar sempre grava um `agent_run`; erros ficam no histórico, não derrubam a API. O agendador (thread a cada 30 s) roda agentes ativos com intervalo vencido. Scripts só com `ALLOW_SCRIPT_AGENTS=1` e confinados a `agents/scripts`.
+- **Orquestrador**: `llm_provider` fala o protocolo OpenAI (`/chat/completions`) com urllib, servindo Ollama e APIs externas; config = `.env` + ajustes `llm_*` em `app_settings`; servidor fora do ar → 503 com mensagem amigável e fallback opcional para o outro modo. O arquiteto valida a resposta com `WorkerSpec` (Pydantic) e repete com o erro explicado. O executor usa um protocolo JSON por passo (`pensamento`, `acao`, `ferramenta`, `argumentos`, `resposta_final`), limita a `max_steps`, só despacha ferramentas autorizadas do `ToolRegistry` e grava cada passo, inclusive em caso de erro.
 - **Foto do Dia X**: salvar para uma data+escopo já existente substitui o registro; deltas são calculados contra a foto anterior do mesmo escopo.
 
 ## Telas / rotas
@@ -86,6 +89,7 @@ frontend/
 | `#/room` | Sala do Diretor: nível, menu transversal, avisos, minhas tarefas/itens, histórico de XP |
 | `#/production/:canal` | Kanban do canal no pipeline efetivo |
 | `#/channels`, `#/channels/:id` | Times com filtro por plataforma; painel do departamento com um bloco por plataforma (produção, tarefas, KPIs) |
+| `#/ai/motor`, `#/ai/criar`, `#/ai/executar` | Orquestrador: motor LLM (Ollama/API), criador de agentes, executor com log de passos |
 | `#/ai`, `#/ai/:id` | Hub TI & IA: agentes, conexões, execuções; editor por tipo de execução, executar e histórico |
 | `#/pipelines`, `#/pipelines/:id` | Pipelines; editor de etapas (nome, SLA, XP, ordem) |
 | `#/module/finance` · `marketing` · `ops` | Módulos transversais (tarefas + notas; financeiro com lançamentos e resumo) |

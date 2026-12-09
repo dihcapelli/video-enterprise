@@ -47,6 +47,7 @@ ADDED_COLUMNS = [
     ("production_items", "platform_id", "INTEGER"),
     ("tasks", "platform_id", "INTEGER"),
     ("snapshots", "platform_id", "INTEGER"),
+    ("agent_runs", "steps", "TEXT"),
 ]
 
 

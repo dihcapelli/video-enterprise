@@ -17,7 +17,7 @@ export const LABELS = {
     x: "X / Twitter", threads: "Threads", linkedin: "LinkedIn", pinterest: "Pinterest", twitch: "Twitch",
     podcast: "Podcast", site: "Site / Blog", newsletter: "Newsletter", outro: "Outro" },
   agentKind: { agent: "Agente de IA", bot: "Robô", script: "Script", automation: "Automação", integration: "Integração" },
-  runner: { llm: "IA (Claude)", builtin: "Ação interna", webhook: "Webhook / API", script: "Script local", manual: "Manual / checklist" },
+  runner: { llm: "IA (Claude)", builtin: "Ação interna", webhook: "Webhook / API", script: "Script local", manual: "Manual / checklist", worker: "Trabalhador (Ollama/API)" },
   agentStatus: { active: "Ativo", paused: "Pausado", draft: "Rascunho" },
 };
 

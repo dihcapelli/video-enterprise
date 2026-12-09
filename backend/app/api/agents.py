@@ -19,7 +19,10 @@ def list_agents(db: DB, kind: str | None = None, status: str | None = None,
 @router.get("/agents/meta")
 def agents_meta(db: DB):
     """Modelos prontos, ações internas, variáveis de prompt e estado das conexões."""
-    return {"templates": agents_svc.TEMPLATES, "stats": agents_svc.stats(db), **agents_svc.environment(db)}
+    from ..services import workers
+
+    return {"templates": agents_svc.TEMPLATES, "stats": agents_svc.stats(db), **agents_svc.environment(db),
+            "worker_tools": workers.tools_catalog()}
 
 
 @router.post("/agents", status_code=201)
