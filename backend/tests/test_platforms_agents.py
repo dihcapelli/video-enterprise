@@ -157,6 +157,7 @@ def test_scheduler_due(client):
     assert agents_svc.due_agents(session) == [a["id"]]
     agents_svc.execute(session, a["id"], "", None, "interval")
     assert agents_svc.due_agents(session) == []
+    session.close()
 
 
 def test_migration_adds_columns(tmp_path):

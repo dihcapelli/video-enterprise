@@ -109,6 +109,21 @@ Abas **Motor LLM · Criador · Executor** dentro de TI & IA.
 
 Ferramentas do catálogo (somente leitura/cálculo, sem rede e sem arquivos): `analisar_texto`, `comparar_textos` (separe dois documentos com uma linha `---`), `calcular` (expressões seguras, estatísticas, validação de faixa), `gerar_relatorio` e `consultar_studio`. Para criar novas, registre em `backend/app/services/worker_tools.py`.
 
+### Banco na nuvem (Supabase / PostgreSQL)
+Útil para os 3 diretores usarem os mesmos dados de computadores diferentes.
+
+1. No Supabase: **Connect → Connection string → Shared pooler** e copie a URL (porta 5432).
+2. Na pasta do Studio, copie `.env.example` para `.env` e preencha:
+   ```
+   DATABASE_URL=postgresql://postgres.SEU_PROJETO:SUA_SENHA@aws-1-us-west-2.pooler.supabase.com:5432/postgres
+   SEED_DEMO=0
+   ```
+   Pode colar a senha como está: caracteres especiais (`@ : / # ?`) são codificados automaticamente. `postgres://`, `postgresql://` e `postgresql+psycopg://` são aceitos.
+3. Para levar os dados que já estão no seu SQLite local, rode **uma vez** `Copiar dados para o banco do .env.bat` (ou `python tools/migrar_banco.py`). O destino precisa estar vazio; `--substituir` apaga e copia de novo.
+4. Inicie o Studio normalmente. As tabelas são criadas na primeira execução.
+
+O arquivo `.env` fica fora do git (`.gitignore`): nunca publique a senha. O agente "Backup do banco" só faz cópias de SQLite; no Supabase use os backups do próprio painel.
+
 ### Testes
 ```bash
 pip install -r requirements-dev.txt
@@ -116,6 +131,12 @@ pip install -r requirements-dev.txt
 
 ```bash
 python -m pytest backend/tests -q
+```
+
+Para rodar a mesma suíte num PostgreSQL descartável (nunca no banco de produção, ela apaga as tabelas):
+
+```bash
+TEST_DATABASE_URL=postgresql://postgres@localhost:5432/studio_test python -m pytest backend/tests -q
 ```
 
 ### Acesso pela rede local (3 diretores em máquinas diferentes)

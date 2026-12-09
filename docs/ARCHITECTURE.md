@@ -73,6 +73,12 @@ frontend/
 | `agent_runs` | histórico de execuções (entrada, saída, erro, duração, `steps` = log JSON dos passos do trabalhador); mantém as 200 últimas por agente |
 | `app_settings` | XP padrão, curva de level, limites de alerta, moeda |
 
+## Banco de dados
+- `DATABASE_URL` escolhe o banco: SQLite (padrão, arquivo em `data/`) ou PostgreSQL via psycopg 3 (`postgresql+psycopg://`). `db.normalize_url` aceita `postgres://`/`postgresql://` e codifica senhas com caracteres especiais.
+- No PostgreSQL o engine usa `pool_pre_ping` e `pool_recycle=300` (poolers como o do Supabase encerram conexões ociosas).
+- `tools/migrar_banco.py` copia todas as tabelas entre bancos mantendo os ids e ajusta as sequências do PostgreSQL.
+- A suíte de testes roda em SQLite em memória, ou em PostgreSQL com `TEST_DATABASE_URL`.
+
 ## Regras principais
 - **XP / Level**: concluir tarefa → XP da tarefa (ou padrão). Concluir etapa de um item → `xp_reward` da etapa, **uma vez por item+etapa** (voltar e reavançar não duplica). Reabrir tarefa gera estorno. Curva: o level L→L+1 custa `base × growth^(L-1)` (padrão 100 e 1.25).
 - **Pipelines**: criar específico para um canal copia o pipeline efetivo atual. Ao trocar o pipeline de um canal, os itens são remapeados para a etapa de mesma posição. Remover etapa move os itens para a anterior. O padrão não pode ser excluído.
