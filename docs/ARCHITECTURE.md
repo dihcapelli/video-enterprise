@@ -35,10 +35,12 @@ backend/app/
   schemas.py         contratos da API
   repositories/      acesso a dados
   services/          xp, directors, pipelines, channels, production, tasks,
-                     alerts, finance (+notas), kpis (Foto do Dia X), room, settings, seed
+                     alerts, finance (+notas), kpis (Foto do Dia X), room, settings, seed,
+                     platforms (plataformas do time), agents (hub TI & IA)
   api/               core.py (diretores, sala, ajustes, alertas)
                      production.py (canais, pipelines, itens)
                      management.py (tarefas, financeiro, notas, KPIs, snapshots)
+                     agents.py (agentes, modelos, execuções)
 backend/tests/       pytest (regras de XP, pipelines, alertas, snapshots)
 frontend/
   index.html, manifest.webmanifest, sw.js, icons/
@@ -48,7 +50,7 @@ frontend/
   js/ui.js           modal, toast, formulários, formatação
   js/sprites.js      personagens e ícones pixel art (SVG)
   js/pixelchart.js   gráficos em canvas
-  js/views/          select, room, production, channels, pipelines, module, data, settings, shared
+  js/views/          select, room, production, channels, pipelines, module, data, ai, settings, shared
 ```
 
 ## Modelo de dados
@@ -58,18 +60,23 @@ frontend/
 | `xp_events` | livro-razão de XP (ganhos e estornos). Total/level são derivados daqui |
 | `pipelines` / `pipeline_stages` | um `is_default` + específicos; etapa tem `sla_days` e `xp_reward` |
 | `channels` | canal/perfil: plataforma, nicho, status, prioridade, tags, responsável; `pipeline_id` nulo = usa o padrão |
+| `channel_platforms` | plataformas de um time (youtube, tiktok...): handle, URL, status, ordem |
 | `production_items` | conteúdo percorrendo o pipeline: etapa atual, prazo, bloqueio, `stage_entered_at` |
 | `tasks` | tarefas por módulo (produção, financeiro, marketing, dados, operações) com XP próprio ou padrão |
 | `finance_entries` | receitas/despesas por data, categoria e canal |
 | `notes` | quadro de notas por módulo |
 | `metric_definitions` | campos configuráveis da Foto do Dia X |
-| `snapshots` / `snapshot_values` | Foto do Dia X: (data, escopo) único; escopo = global ou canal |
+| `snapshots` / `snapshot_values` | Foto do Dia X: (data, escopo) único; escopo = global, time ou time+plataforma |
+| `agents` | robôs/agentes: tipo, execução (llm, builtin, webhook, script, manual), config JSON (sem segredos), gatilho manual/intervalo, destino do resultado, escopo time/plataforma |
+| `agent_runs` | histórico de execuções (entrada, saída, erro, duração); mantém as 200 últimas por agente |
 | `app_settings` | XP padrão, curva de level, limites de alerta, moeda |
 
 ## Regras principais
 - **XP / Level**: concluir tarefa → XP da tarefa (ou padrão). Concluir etapa de um item → `xp_reward` da etapa, **uma vez por item+etapa** (voltar e reavançar não duplica). Reabrir tarefa gera estorno. Curva: o level L→L+1 custa `base × growth^(L-1)` (padrão 100 e 1.25).
 - **Pipelines**: criar específico para um canal copia o pipeline efetivo atual. Ao trocar o pipeline de um canal, os itens são remapeados para a etapa de mesma posição. Remover etapa move os itens para a anterior. O padrão não pode ser excluído.
 - **Alertas** (calculados, não armazenados): bloqueado e prazo vencido = crítico; prazo próximo, SLA da etapa estourado e item parado = atenção; canal ativo sem produção e tarefa vencendo = info.
+- **Plataformas**: itens, tarefas e fotos do dia podem ter `platform_id` (sempre de uma plataforma do próprio time). Remover uma plataforma torna seus itens/tarefas gerais do time. Bancos antigos ganham as colunas por `db.migrate()`.
+- **Agentes**: executar sempre grava um `agent_run`; erros ficam no histórico, não derrubam a API. O agendador (thread a cada 30 s) roda agentes ativos com intervalo vencido. Scripts só com `ALLOW_SCRIPT_AGENTS=1` e confinados a `agents/scripts`.
 - **Foto do Dia X**: salvar para uma data+escopo já existente substitui o registro; deltas são calculados contra a foto anterior do mesmo escopo.
 
 ## Telas / rotas
@@ -78,7 +85,8 @@ frontend/
 | `#/select` | Seleção de sala/diretor (criar, editar, excluir) |
 | `#/room` | Sala do Diretor: nível, menu transversal, avisos, minhas tarefas/itens, histórico de XP |
 | `#/production/:canal` | Kanban do canal no pipeline efetivo |
-| `#/channels`, `#/channels/:id` | Lista com filtros; ficha, pipeline e tarefas do canal |
+| `#/channels`, `#/channels/:id` | Times com filtro por plataforma; painel do departamento com um bloco por plataforma (produção, tarefas, KPIs) |
+| `#/ai`, `#/ai/:id` | Hub TI & IA: agentes, conexões, execuções; editor por tipo de execução, executar e histórico |
 | `#/pipelines`, `#/pipelines/:id` | Pipelines; editor de etapas (nome, SLA, XP, ordem) |
 | `#/module/finance` · `marketing` · `ops` | Módulos transversais (tarefas + notas; financeiro com lançamentos e resumo) |
 | `#/data` | KPIs, Foto do Dia X, evolução, registros e métricas |

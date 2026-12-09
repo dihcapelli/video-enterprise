@@ -40,10 +40,33 @@ engine = make_engine(settings.database_url)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
+# Colunas adicionadas depois da primeira versão. create_all() não altera tabelas
+# existentes, então bancos antigos recebem as colunas aqui (ADD COLUMN é portável).
+# Em produção com PostgreSQL, prefira Alembic.
+ADDED_COLUMNS = [
+    ("production_items", "platform_id", "INTEGER"),
+    ("tasks", "platform_id", "INTEGER"),
+    ("snapshots", "platform_id", "INTEGER"),
+]
+
+
+def migrate(bind: Engine) -> None:
+    from sqlalchemy import inspect, text
+
+    insp = inspect(bind)
+    tables = set(insp.get_table_names())
+    with bind.begin() as conn:
+        for table, column, ddl in ADDED_COLUMNS:
+            if table in tables and column not in {c["name"] for c in insp.get_columns(table)}:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+
+
 def init_db(bind: Engine | None = None) -> None:
     from . import models  # noqa: F401  (registra as tabelas)
 
-    Base.metadata.create_all(bind=bind or engine)
+    bind = bind or engine
+    Base.metadata.create_all(bind=bind)
+    migrate(bind)
 
 
 def get_session() -> Iterator[Session]:

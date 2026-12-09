@@ -20,6 +20,8 @@ MODULES = [
      "desc": "Receitas, custos e saldo"},
     {"key": "marketing", "label": "Marketing", "icon": "mega", "route": "#/module/marketing",
      "desc": "Campanhas, parcerias e divulgação"},
+    {"key": "ai", "label": "TI & IA", "icon": "robot", "route": "#/ai",
+     "desc": "Robôs, agentes, scripts e automações"},
     {"key": "data", "label": "Dados / KPIs", "icon": "chart", "route": "#/data",
      "desc": "KPIs e Foto do Dia X"},
     {"key": "ops", "label": "Operações", "icon": "gear", "route": "#/module/ops",

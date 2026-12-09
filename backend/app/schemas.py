@@ -128,6 +128,35 @@ def _norm_tags(v):
     return out
 
 
+class PlatformIn(BaseModel):
+    platform: str = Field(min_length=1, max_length=30)
+    handle: str = Field(default="", max_length=80)
+    url: str = Field(default="", max_length=300)
+    status: ChannelStatus = "active"
+    notes: str = ""
+
+
+class PlatformPatch(BaseModel):
+    platform: str | None = Field(default=None, min_length=1, max_length=30)
+    handle: str | None = Field(default=None, max_length=80)
+    url: str | None = Field(default=None, max_length=300)
+    status: ChannelStatus | None = None
+    notes: str | None = None
+
+
+class PlatformOut(BaseModel):
+    id: int
+    channel_id: int
+    platform: str
+    label: str
+    handle: str
+    url: str
+    status: str
+    notes: str
+    position: int
+    active_items: int = 0
+
+
 class ChannelIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     platform: str = Field(default="youtube", max_length=30)
@@ -138,6 +167,7 @@ class ChannelIn(BaseModel):
     notes: str = ""
     director_id: int | None = None
     pipeline_id: int | None = None
+    platforms: list[PlatformIn] = Field(default_factory=list)
 
     _tags = field_validator("tags", mode="before")(_norm_tags)
 
@@ -173,12 +203,14 @@ class ChannelOut(BaseModel):
     done_items: int = 0
     alerts: int = 0
     worst_alert: str | None = None
+    platforms: list[PlatformOut] = Field(default_factory=list)
     created_at: datetime
 
 
 # ---------- Produção ----------
 class ItemIn(BaseModel):
     channel_id: int
+    platform_id: int | None = None
     title: str = Field(min_length=1, max_length=160)
     description: str = ""
     director_id: int | None = None
@@ -188,6 +220,7 @@ class ItemIn(BaseModel):
 
 
 class ItemPatch(BaseModel):
+    platform_id: int | None = None
     title: str | None = Field(default=None, min_length=1, max_length=160)
     description: str | None = None
     director_id: int | None = None
@@ -206,6 +239,7 @@ class MoveIn(BaseModel):
 class ItemOut(ORM):
     id: int
     channel_id: int
+    platform_id: int | None = None
     stage_id: int | None
     title: str
     description: str
@@ -235,6 +269,7 @@ class TaskIn(BaseModel):
     module: Module = "ops"
     director_id: int | None = None
     channel_id: int | None = None
+    platform_id: int | None = None
     priority: Priority = "medium"
     xp: int | None = Field(default=None, ge=0, le=10000)
     due_date: date | None = None
@@ -246,6 +281,7 @@ class TaskPatch(BaseModel):
     module: Module | None = None
     director_id: int | None = None
     channel_id: int | None = None
+    platform_id: int | None = None
     priority: Priority | None = None
     xp: int | None = Field(default=None, ge=0, le=10000)
     due_date: date | None = None
@@ -258,6 +294,7 @@ class TaskOut(ORM):
     module: str
     director_id: int | None
     channel_id: int | None
+    platform_id: int | None = None
     priority: str
     xp: int | None
     effective_xp: int = 0
@@ -344,6 +381,7 @@ class MetricOut(ORM):
 class SnapshotIn(BaseModel):
     date: date
     channel_id: int | None = None  # None = escopo global
+    platform_id: int | None = None  # plataforma específica do time (opcional)
     values: dict[str, float | None]  # metric_key -> valor (None/ausente = não informado)
     notes: str = ""
 
@@ -352,6 +390,7 @@ class SnapshotOut(BaseModel):
     id: int
     date: date
     channel_id: int | None
+    platform_id: int | None = None
     scope_label: str
     notes: str
     director_id: int | None
@@ -377,3 +416,58 @@ class SettingsPatch(BaseModel):
     stall_days: int | None = Field(default=None, ge=1, le=365)
     due_soon_days: int | None = Field(default=None, ge=0, le=60)
     currency: str | None = Field(default=None, max_length=5)
+
+
+# ---------- TI & IA: agentes ----------
+AgentKind = Literal["agent", "bot", "script", "automation", "integration"]
+AgentRunner = Literal["builtin", "llm", "webhook", "script", "manual"]
+AgentStatus = Literal["active", "paused", "draft"]
+
+
+class AgentIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    description: str = ""
+    kind: AgentKind = "agent"
+    runner: AgentRunner = "manual"
+    status: AgentStatus = "draft"
+    config: dict = Field(default_factory=dict)
+    trigger: Literal["manual", "interval"] = "manual"
+    interval_minutes: int | None = Field(default=None, ge=1, le=525600)
+    output_action: Literal["none", "note", "task"] = "none"
+    output_module: Module = "ops"
+    tags: list[str] = Field(default_factory=list)
+    director_id: int | None = None
+    channel_id: int | None = None
+    platform_id: int | None = None
+
+    _tags = field_validator("tags", mode="before")(_norm_tags)
+
+
+class AgentPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    description: str | None = None
+    kind: AgentKind | None = None
+    runner: AgentRunner | None = None
+    status: AgentStatus | None = None
+    config: dict | None = None
+    trigger: Literal["manual", "interval"] | None = None
+    interval_minutes: int | None = Field(default=None, ge=1, le=525600)
+    output_action: Literal["none", "note", "task"] | None = None
+    output_module: Module | None = None
+    tags: list[str] | None = None
+    director_id: int | None = None
+    channel_id: int | None = None
+    platform_id: int | None = None
+
+    _tags = field_validator("tags", mode="before")(_norm_tags)
+
+
+class FromTemplateIn(BaseModel):
+    template: str
+    name: str | None = Field(default=None, max_length=80)
+    channel_id: int | None = None
+    platform_id: int | None = None
+
+
+class RunIn(BaseModel):
+    input: str = Field(default="", max_length=20000)

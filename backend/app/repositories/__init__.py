@@ -45,6 +45,18 @@ class ChannelRepo(Repository[m.Channel]):
     model = m.Channel
 
 
+class PlatformRepo(Repository[m.ChannelPlatform]):
+    model = m.ChannelPlatform
+
+
+class AgentRepo(Repository[m.Agent]):
+    model = m.Agent
+
+
+class AgentRunRepo(Repository[m.AgentRun]):
+    model = m.AgentRun
+
+
 class ItemRepo(Repository[m.ProductionItem]):
     model = m.ProductionItem
 
@@ -74,17 +86,20 @@ class SettingRepo(Repository[m.AppSetting]):
 
 
 __all__ = [
-    "Repository",
-    "DirectorRepo",
-    "XpRepo",
-    "PipelineRepo",
-    "StageRepo",
+    "AgentRepo",
+    "AgentRunRepo",
     "ChannelRepo",
-    "ItemRepo",
-    "TaskRepo",
+    "DirectorRepo",
     "FinanceRepo",
-    "NoteRepo",
+    "ItemRepo",
     "MetricRepo",
-    "SnapshotRepo",
+    "NoteRepo",
+    "PipelineRepo",
+    "PlatformRepo",
+    "Repository",
     "SettingRepo",
+    "SnapshotRepo",
+    "StageRepo",
+    "TaskRepo",
+    "XpRepo",
 ]

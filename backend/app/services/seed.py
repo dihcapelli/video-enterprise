@@ -6,7 +6,14 @@ from datetime import date, timedelta
 from sqlalchemy.orm import Session
 
 from ..models import now as utcnow
-from ..repositories import ChannelRepo, ItemRepo, MetricRepo, PipelineRepo, TaskRepo
+from ..repositories import (
+    ChannelRepo,
+    ItemRepo,
+    MetricRepo,
+    PipelineRepo,
+    PlatformRepo,
+    TaskRepo,
+)
 from . import pipelines as pipelines_svc
 
 DEFAULT_STAGES = [
@@ -60,12 +67,22 @@ def seed_demo(session: Session) -> None:
         ChannelRepo(session).create(name=n, platform=pl, niche=ni, priority=pr, tags=tg, status="active")
         for n, pl, ni, pr, tg in demo
     ]
+    # Cada canal é um time multiplataforma.
+    extra = {0: ["tiktok", "instagram"], 1: ["instagram", "youtube"], 2: ["tiktok"]}
+    plat_ids: dict[tuple[int, str], int] = {}
+    for idx, ch in enumerate(channels):
+        for pos, key in enumerate([ch.platform, *extra[idx]]):
+            p = PlatformRepo(session).create(channel_id=ch.id, platform=key, position=pos)
+            plat_ids[(idx, key)] = p.id
     ItemRepo(session).create(channel_id=channels[0].id, title="O enigma de Voynich", stage_id=stages[3].id,
+                             platform_id=plat_ids[(0, "youtube")],
                              priority="high", due_date=date.today() + timedelta(days=1),
                              stage_entered_at=now - timedelta(days=6))
-    ItemRepo(session).create(channel_id=channels[0].id, title="Cidades perdidas", stage_id=stages[1].id,
+    ItemRepo(session).create(channel_id=channels[0].id, title="Cidades perdidas (corte)", stage_id=stages[1].id,
+                             platform_id=plat_ids[(0, "tiktok")],
                              stage_entered_at=now - timedelta(days=1))
     ItemRepo(session).create(channel_id=channels[1].id, title="Reserva de emergência", stage_id=stages[2].id,
+                             platform_id=plat_ids[(1, "tiktok")],
                              blocked=True, blocked_reason="Aguardando locução",
                              stage_entered_at=now - timedelta(days=2))
     ItemRepo(session).create(channel_id=channels[1].id, title="Juros compostos", stage_id=stages[0].id,

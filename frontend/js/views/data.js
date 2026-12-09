@@ -8,8 +8,15 @@ export async function render(el, _params, ctx) {
   let [overview, channels, metrics] = await Promise.all([
     api.get("/kpis/overview"), api.get("/channels"), api.get("/metrics"),
   ]);
+  // Escopo: "" = global | "c:ID" = time todo | "c:ID:p:PID" = plataforma do time
   const scopeOpts = () => [`<option value="">Global (operação inteira)</option>`,
-    ...channels.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`)].join("");
+    ...channels.map((c) => `<optgroup label="${esc(c.name)}"><option value="c:${c.id}">${esc(c.name)} — time todo</option>
+      ${c.platforms.map((p) => `<option value="c:${c.id}:p:${p.id}">${esc(c.name)} › ${esc(p.label)}</option>`).join("")}</optgroup>`)].join("");
+  const parseScope = (v) => {
+    const m = /^c:(\d+)(?::p:(\d+))?$/.exec(v || "");
+    return m ? { channel_id: Number(m[1]), platform_id: m[2] ? Number(m[2]) : null } : { channel_id: null, platform_id: null };
+  };
+  const scopeOf = (snap) => (snap.channel_id ? `c:${snap.channel_id}${snap.platform_id ? `:p:${snap.platform_id}` : ""}` : "");
   const active = () => metrics.filter((m) => m.active);
   const byKey = () => Object.fromEntries(metrics.map((m) => [m.key, m]));
   const pr = overview.production;
@@ -91,9 +98,10 @@ export async function render(el, _params, ctx) {
       || `<p class="empty">Ative ou crie métricas abaixo.</p>`;
   };
   const loadExisting = async () => {
-    const scope = f("scope").value;
-    const rows = await api.get("/snapshots", { channel_id: scope || undefined, scope: scope ? undefined : "global",
-      start: f("date").value, end: f("date").value });
+    const sc = parseScope(f("scope").value);
+    const rows = await api.get("/snapshots", sc.channel_id
+      ? { channel_id: sc.channel_id, platform_id: sc.platform_id || undefined, exact: true, start: f("date").value, end: f("date").value }
+      : { scope: "global", start: f("date").value, end: f("date").value });
     const s = rows[0];
     renderMetricInputs(s?.values);
     f("notes").value = s?.notes || "";
@@ -109,8 +117,9 @@ export async function render(el, _params, ctx) {
         if (v !== undefined && v !== "") values[m.key] = Number(v);
       }
       const scope = f("scope").value;
-      const s = await api.post("/snapshots", { date: f("date").value, channel_id: scope ? Number(scope) : null,
-        values, notes: f("notes").value });
+      const sc = parseScope(scope);
+      const s = await api.post("/snapshots", { date: f("date").value, channel_id: sc.channel_id,
+        platform_id: sc.platform_id, values, notes: f("notes").value });
       toast(`Foto de ${fmtDate(s.date)} salva · ${esc(s.scope_label)}`, "xp");
       el.querySelector("#ev-scope").value = scope;
       await Promise.all([loadExisting(), loadEvolution(), loadHist()]);
@@ -126,7 +135,8 @@ export async function render(el, _params, ctx) {
     evMetric.value = prev && [...evMetric.options].some((o) => o.value === prev) ? prev : (metrics[0]?.key || "__all");
   };
   const loadEvolution = async () => {
-    const data = await api.get("/snapshots/series", { channel_id: evScope.value || undefined });
+    const sc = parseScope(evScope.value);
+    const data = await api.get("/snapshots/series", { channel_id: sc.channel_id || undefined, platform_id: sc.platform_id || undefined });
     const labels = data.points.map((p) => fmtDate(p.date).slice(0, 5));
     let series;
     if (evMetric.value === "__all") {
@@ -151,7 +161,9 @@ export async function render(el, _params, ctx) {
   const histScope = el.querySelector("#hist-scope");
   const loadHist = async () => {
     const v = histScope.value;
-    const rows = await api.get("/snapshots", v === "all" ? {} : v ? { channel_id: v } : { scope: "global" });
+    const sc = parseScope(v);
+    const rows = await api.get("/snapshots", v === "all" ? {} : sc.channel_id
+      ? { channel_id: sc.channel_id, platform_id: sc.platform_id || undefined, exact: true } : { scope: "global" });
     const cols = metrics.filter((m) => m.active || rows.some((r) => m.key in r.values));
     el.querySelector("#hist").innerHTML = rows.length ? `<table><thead><tr><th>Dia X</th><th>Escopo</th>
       ${cols.map((m) => `<th class="num">${esc(m.label)}</th>`).join("")}<th>Obs.</th><th></th></tr></thead><tbody>
@@ -205,7 +217,7 @@ export async function render(el, _params, ctx) {
       const ld = e.target.closest("[data-load-snap]");
       if (ld) {
         const s = el._hist.find((x) => x.id === Number(ld.dataset.loadSnap));
-        f("date").value = s.date; f("scope").value = s.channel_id || "";
+        f("date").value = s.date; f("scope").value = scopeOf(s);
         await loadExisting();
         el.querySelector("#foto").scrollIntoView({ behavior: "smooth" });
       }

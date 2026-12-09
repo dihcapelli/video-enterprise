@@ -12,6 +12,7 @@ from . import alerts as alerts_svc
 from . import channels as channels_svc
 from . import directors as directors_svc
 from . import pipelines as pipelines_svc
+from . import platforms as platforms_svc
 from . import settings as settings_svc
 from . import xp as xp_svc
 from .errors import Conflict, Invalid, NotFound
@@ -25,7 +26,7 @@ def to_out(session: Session, item: ProductionItem, cfg: dict | None = None) -> d
     cfg = cfg or settings_svc.get_all(session)
     stage = StageRepo(session).get(item.stage_id) if item.stage_id else None
     data = {c: getattr(item, c) for c in (
-        "id", "channel_id", "stage_id", "title", "description", "director_id", "priority",
+        "id", "channel_id", "platform_id", "stage_id", "title", "description", "director_id", "priority",
         "due_date", "blocked", "blocked_reason", "status", "stage_entered_at", "created_at",
         "completed_at")}
     data["alerts"] = alerts_svc.item_alerts(item, stage, cfg)
@@ -84,6 +85,7 @@ def create(session: Session, data: dict) -> dict:
     if not stages:
         raise Conflict("O pipeline deste canal não tem etapas")
     stage_id = data.pop("stage_id", None)
+    platforms_svc.check_belongs(session, data.get("platform_id"), ch.id)
     if stage_id and stage_id not in {s.id for s in stages}:
         raise Invalid("Etapa não pertence ao pipeline do canal")
     if data.get("director_id") and not DirectorRepo(session).get(data["director_id"]):
@@ -101,6 +103,8 @@ def update(session: Session, item_id: int, data: dict, fields_set: set[str]) -> 
     for k in ("title", "priority", "description"):
         if k in changes and changes[k] is None:
             changes.pop(k)
+    if "platform_id" in changes:
+        platforms_svc.check_belongs(session, changes["platform_id"], it.channel_id)
     ItemRepo(session).update(it, **changes)
     session.commit()
     return to_out(session, it)

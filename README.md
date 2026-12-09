@@ -5,6 +5,8 @@ O foco é produtividade e gestão. A única coisa "de jogo" é **XP e Level**: c
 tarefas e etapas de produção dá XP, e o level mostra o volume de entregas.
 
 - **Até 3 diretores**, cada um com personagem e **Sala do Diretor**.
+- **Canais = times/departamentos**: cada canal é um departamento completo que opera em **várias plataformas** (YouTube, TikTok, Instagram...). A ficha do time mostra num único painel, separado por plataforma, a produção, as tarefas, os KPIs e os avisos, além dos agentes ligados ao time.
+- **TI & IA**: hub de robôs, agentes de IA (Claude), webhooks e scripts que os diretores criam, configuram, conectam a um time/plataforma, executam e acompanham pelo histórico.
 - **Produção**: canais/perfis (nicho, status, responsável, prioridade, tags), um **pipeline padrão** compartilhado e **pipelines específicos** por canal, kanban e avisos de itens parados, atrasados ou bloqueados.
 - **Gerencial** (pela Sala do Diretor): Financeiro, Marketing, Dados/KPIs, Operações e Ajustes.
 - **Foto do Dia X**: registro manual e datado de métricas configuráveis, com histórico, variação e gráfico de evolução.
@@ -75,6 +77,22 @@ A documentação interativa da API fica em **http://localhost:8000/api/docs**.
 | `SEED_DEMO` | `1` | Dados de exemplo na primeira execução |
 | `CORS_ORIGINS` | `capacitor://localhost,http://localhost` | Origens liberadas para um frontend separado |
 | `SERVE_FRONTEND` | `1` | `0` = só a API (frontend hospedado em outro lugar) |
+| `ANTHROPIC_API_KEY` | — | Chave para os agentes de IA. Alternativa sem chave: `ant auth login` no computador que roda o Studio. Cada agente pode usar outra variável (campo "Variável da chave de API") |
+| `AGENT_SCHEDULER` | `1` | `0` = desliga a execução automática de agentes com intervalo |
+| `ALLOW_SCRIPT_AGENTS` | `0` | `1` = permite agentes do tipo Script (só arquivos da pasta `agents/scripts`) |
+
+### TI & IA (agentes)
+Menu **TI & IA** → **+ Novo agente** → escolha um modelo pronto (gerador de pautas, roteirista, analista, relatório de KPIs, resumo de avisos, backup, webhook, script, checklist) e ajuste.
+
+| Execução | O que faz |
+|---|---|
+| IA (Claude) | Chama a API da Anthropic com instruções de sistema e um modelo de prompt com variáveis (`{{canal}}`, `{{plataforma}}`, `{{itens}}`, `{{kpis}}`, `{{input}}`...) |
+| Ação interna | Roda offline: relatório de KPIs, resumo de avisos, resumo de produção, backup do banco (`data/backups`) |
+| Webhook | Envia o contexto para uma URL (n8n, Make, Zapier, outro provedor de IA). Tokens via `${VARIAVEL}` de ambiente |
+| Script | Executa um arquivo de `agents/scripts` (Python ou outro), recebendo a entrada no stdin e o contexto em `STUDIO_CONTEXT` |
+| Manual | Procedimento/checklist registrado como execução |
+
+O resultado pode virar **nota** ou **tarefa** num módulo. Agentes com intervalo rodam sozinhos enquanto o Studio estiver aberto. Chaves e tokens **nunca** são gravados no banco: só o nome da variável de ambiente.
 
 ### Testes
 ```bash
@@ -158,6 +176,7 @@ backend/app/        API FastAPI (rotas → serviços → repositórios → model
 backend/tests/      testes pytest
 frontend/           SPA 16-bit (HTML/CSS/JS), PWA
 docs/               arquitetura
+agents/scripts/     scripts executáveis por agentes (opt-in)
 run.py              inicia o servidor (--open abre o navegador)
 *.bat, iniciar.sh   lançadores; tools/build_portable.ps1 gera o modo portátil
 Dockerfile          imagem de produção

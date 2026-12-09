@@ -9,7 +9,7 @@ export function directorOptions(ctx, emptyLabel = "— nenhum —") {
 }
 
 // ---------- tarefas ----------
-export function taskForm(ctx, t = {}, channels = []) {
+export function taskForm(ctx, t = {}, channels = [], platforms = []) {
   return [
     { name: "title", label: "Título", value: t.title, required: true, full: true },
     { name: "module", label: "Módulo", type: "select", value: t.module || "ops", options: Object.entries(LABELS.module) },
@@ -20,11 +20,14 @@ export function taskForm(ctx, t = {}, channels = []) {
     { name: "xp", label: `XP (vazio = padrão ${ctx.settings?.task_xp_default ?? 20})`, type: "number", min: 0, value: t.xp },
     ...(channels.length ? [{ name: "channel_id", label: "Canal (opcional)", type: "select", numeric: true,
       value: t.channel_id ?? "", options: [["", "— geral —"], ...channels.map((c) => [c.id, c.name])] }] : []),
+    ...(platforms.length ? [{ name: "platform_id", label: "Plataforma", type: "select", numeric: true,
+      value: t.platform_id ?? "", options: [["", "— geral (todas) —"], ...platforms.map((p) => [p.id, p.label])] }] : []),
     { name: "description", label: "Descrição", type: "textarea", value: t.description },
   ];
 }
 
-export function taskRow(t, ctx, { showModule = false } = {}) {
+export function taskRow(t, ctx, { showModule = false, platforms = null } = {}) {
+  const pf = platforms && t.platform_id ? platforms.find((p) => p.id === t.platform_id) : null;
   const overdue = t.status === "open" && t.due_date && t.due_date < new Date().toISOString().slice(0, 10);
   return `<li data-task="${t.id}">
     ${t.status === "done"
@@ -32,7 +35,7 @@ export function taskRow(t, ctx, { showModule = false } = {}) {
       : `<button class="btn sm primary" data-task-done="${t.id}" title="Concluir (+${t.effective_xp} XP)">✓</button>`}
     <div class="grow">
       <div class="title" style="${t.status === "done" ? "text-decoration:line-through;opacity:.6" : ""}">${esc(t.title)}</div>
-      <small>${showModule ? esc(LABELS.module[t.module] || t.module) + " · " : ""}${t.director_id ? esc(ctx.directorName(t.director_id)) : "sem responsável"}
+      <small>${pf ? esc(pf.label) + " · " : ""}${showModule ? esc(LABELS.module[t.module] || t.module) + " · " : ""}${t.director_id ? esc(ctx.directorName(t.director_id)) : "sem responsável"}
         ${t.due_date ? ` · <span class="${overdue ? "down" : ""}">prazo ${fmtDate(t.due_date)}</span>` : ""}</small>
     </div>
     ${prioBadge(t.priority)}
@@ -42,7 +45,7 @@ export function taskRow(t, ctx, { showModule = false } = {}) {
 }
 
 /** Liga os botões de tarefa dentro de `root`. tasks = lista atual; onChange = recarregar. */
-export function bindTasks(root, ctx, getTasks, onChange, channels = []) {
+export function bindTasks(root, ctx, getTasks, onChange, channels = [], platforms = []) {
   root.addEventListener("click", async (e) => {
     const done = e.target.closest("[data-task-done]");
     const reopen = e.target.closest("[data-task-reopen]");
@@ -59,7 +62,7 @@ export function bindTasks(root, ctx, getTasks, onChange, channels = []) {
       } else if (edit) {
         const t = getTasks().find((x) => x.id === Number(edit.dataset.taskEdit));
         const ok = await formModal({
-          title: "Editar tarefa", fields: taskForm(ctx, t, channels),
+          title: "Editar tarefa", fields: taskForm(ctx, t, channels, typeof platforms === "function" ? platforms() : platforms),
           extraActions: [{ label: "Excluir", cls: "danger", onClick: async () => {
             if (!(await confirmBox("Excluir esta tarefa?", "Excluir"))) return false;
             await api.del(`/tasks/${t.id}`); return true;
@@ -72,9 +75,9 @@ export function bindTasks(root, ctx, getTasks, onChange, channels = []) {
   });
 }
 
-export async function newTask(ctx, preset = {}, channels = []) {
+export async function newTask(ctx, preset = {}, channels = [], platforms = []) {
   return formModal({
-    title: "Nova tarefa", fields: taskForm(ctx, preset, channels), submitLabel: "Criar",
+    title: "Nova tarefa", fields: taskForm(ctx, preset, channels, platforms), submitLabel: "Criar",
     onSubmit: (data) => api.post("/tasks", data),
   });
 }

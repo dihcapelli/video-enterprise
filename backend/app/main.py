@@ -9,10 +9,11 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
+from .api import agents as agents_api
 from .api import core, management, production
 from .config import FRONTEND_DIR, settings
 from .db import SessionLocal, init_db
-from .services import seed
+from .services import agents, platforms, seed
 from .services.errors import DomainError
 
 
@@ -21,14 +22,49 @@ def bootstrap(session_factory=SessionLocal, demo: bool | None = None) -> None:
         seed.seed_base(session)
         if settings.seed_demo if demo is None else demo:
             seed.seed_demo(session)
+        platforms.ensure_platforms(session)
+        agents.seed_examples(session, demo=settings.seed_demo if demo is None else demo)
+
+
+async def agent_scheduler(session_factory=SessionLocal, every: float = 30.0) -> None:
+    """Dispara agentes com execução automática (intervalo em minutos) quando vencem."""
+    import asyncio
+    import logging
+
+    log = logging.getLogger("studio.scheduler")
+
+    def tick() -> None:
+        with session_factory() as session:
+            due = agents.due_agents(session)
+        for agent_id in due:
+            with session_factory() as session:
+                try:
+                    agents.execute(session, agent_id, "", None, "interval")
+                except Exception:
+                    log.exception("Falha ao executar agente %s", agent_id)
+
+    while True:
+        try:
+            await asyncio.to_thread(tick)
+        except Exception:
+            log.exception("Falha no agendador de agentes")
+        await asyncio.sleep(every)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    import asyncio
+    import os
+
+    task = None
     if app.state.auto_init:
         init_db()
         bootstrap()
+        if os.getenv("AGENT_SCHEDULER", "1") == "1":
+            task = asyncio.create_task(agent_scheduler())
     yield
+    if task:
+        task.cancel()
 
 
 def create_app(auto_init: bool = True) -> FastAPI:
@@ -51,7 +87,7 @@ def create_app(auto_init: bool = True) -> FastAPI:
     def health():
         return {"status": "ok", "version": __version__}
 
-    for r in (core.router, production.router, management.router):
+    for r in (core.router, production.router, management.router, agents_api.router):
         app.include_router(r, prefix="/api")
 
     if settings.serve_frontend and FRONTEND_DIR.exists():
