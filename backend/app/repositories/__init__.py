@@ -30,6 +30,20 @@ class XpRepo(Repository[m.XpEvent]):
         return list(self.session.scalars(stmt))
 
 
+class CollaboratorRepo(Repository[m.ChannelCollaborator]):
+    model = m.ChannelCollaborator
+
+    def by_channel(self) -> dict[int, list[int]]:
+        out: dict[int, list[int]] = {}
+        for r in self.list(order_by=m.ChannelCollaborator.created_at):
+            out.setdefault(r.channel_id, []).append(r.director_id)
+        return out
+
+    def of_channel(self, channel_id: int) -> list[int]:
+        return [r.director_id for r in self.list(m.ChannelCollaborator.channel_id == channel_id,
+                                                 order_by=m.ChannelCollaborator.created_at)]
+
+
 class PipelineRepo(Repository[m.Pipeline]):
     model = m.Pipeline
 
@@ -103,3 +117,12 @@ __all__ = [
     "TaskRepo",
     "XpRepo",
 ]
+
+
+class NotificationRepo(Repository[m.Notification]):
+    model = m.Notification
+
+
+class NotificationPrefRepo(Repository[m.NotificationPref]):
+    model = m.NotificationPref
+

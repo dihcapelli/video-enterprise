@@ -1,11 +1,40 @@
 // Componentes compartilhados entre telas: tarefas, itens de produção e avisos.
 import { api } from "../api.js";
-import { LABELS, alertDot, confirmBox, esc, fmtDate, formModal, prioBadge, toastErr, xpFeedback } from "../ui.js";
+import { directorSvg } from "../avatar.js";
+import { LABELS, alertDot, confirmBox, esc, fmtDate, formModal, modal, prioBadge, toastErr, today, xpFeedback } from "../ui.js";
 
 const PRIO_OPTS = Object.entries(LABELS.priority);
 
 export function directorOptions(ctx, emptyLabel = "— nenhum —") {
   return [["", emptyLabel], ...ctx.directors.map((d) => [d.id, d.name])];
+}
+
+/** Chips dos diretores (mini personagem + nome), usados para mostrar a collab. */
+export function directorChips(ctx, ids) {
+  return (ids || []).map((id) => ctx.directors.find((d) => d.id === id)).filter(Boolean)
+    .map((d) => `<span class="dchip" title="${esc(d.name)}"><span class="dchip-av">${directorSvg(d)}</span>${esc(d.name)}</span>`).join("");
+}
+
+/** Modal para o responsável escolher os collabs do time. Retorna o canal atualizado ou null. */
+export async function collabModal(ctx, c) {
+  const others = ctx.directors.filter((d) => d.id !== c.director_id);
+  if (!others.length) {
+    await modal({ title: "Collab", body: `<p>Ainda não há outros diretores. Contrate um no Escritório para convidar.</p>`,
+      actions: [{ label: "OK", cls: "primary", value: true }] });
+    return null;
+  }
+  return modal({
+    title: `Collab — ${c.name}`,
+    body: `<p class="dim" style="margin-top:0;font-size:18px">Quem você marcar edita o time junto com você: itens, tarefas, plataformas, pipeline, KPIs e agentes.
+      Só você exclui o time, passa a responsabilidade e muda esta lista.</p>
+      <div class="collab-pick">${others.map((d) => `<label class="collab-opt">
+        <input type="checkbox" value="${d.id}" ${(c.collaborators || []).includes(d.id) ? "checked" : ""}>
+        <span class="dchip-av lg">${directorSvg(d)}</span><span><b>${esc(d.name)}</b><small>${esc(d.title)} · Lv ${d.level.level}</small></span></label>`).join("")}</div>`,
+    actions: [{ label: "Cancelar", cls: "ghost", value: false }, { label: "Salvar collab", cls: "primary", onClick: async (root) => {
+      const ids = [...root.querySelectorAll(".collab-opt input:checked")].map((i) => Number(i.value));
+      return api.put(`/channels/${c.id}/collaborators`, { director_ids: ids });
+    } }],
+  });
 }
 
 /** Selo de "só visualização" para o que pertence a outro diretor. */
@@ -32,7 +61,7 @@ export function taskForm(ctx, t = {}, channels = [], platforms = []) {
 
 export function taskRow(t, ctx, { showModule = false, platforms = null } = {}) {
   const pf = platforms && t.platform_id ? platforms.find((p) => p.id === t.platform_id) : null;
-  const overdue = t.status === "open" && t.due_date && t.due_date < new Date().toISOString().slice(0, 10);
+  const overdue = t.status === "open" && t.due_date && t.due_date < today();
   const ro = t.can_edit === false;
   return `<li data-task="${t.id}">
     ${ro ? `<span class="lock-ico" title="Somente leitura">🔒</span>` : t.status === "done"

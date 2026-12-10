@@ -51,17 +51,27 @@ export function fmtMetric(v, metric, currency) {
   if (metric?.kind === "percent") return `${nf.format(v)}%`;
   return `${nf.format(v)}${metric?.unit ? " " + esc(metric.unit) : ""}`;
 }
+/** Data DD/MM/AAAA. Aceita "AAAA-MM-DD" ou timestamp do servidor (convertido para o dia local). */
 export function fmtDate(d) {
   if (!d) return "—";
-  const [y, m, day] = String(d).slice(0, 10).split("-");
+  const s = String(d);
+  if (s.length > 10) {
+    const dt = new Date(/Z|[+-]\d\d:?\d\d$/.test(s) ? s : s.replace(" ", "T") + "Z");
+    if (!Number.isNaN(dt.getTime())) return `${String(dt.getDate()).padStart(2, "0")}/${String(dt.getMonth() + 1).padStart(2, "0")}/${dt.getFullYear()}`;
+  }
+  const [y, m, day] = s.slice(0, 10).split("-");
   return `${day}/${m}/${y}`;
 }
-/** Data/hora local a partir de um timestamp UTC do servidor (sem fuso). */
+const pad2 = (n) => String(n).padStart(2, "0");
+/** Data/hora local (DD/MM/AAAA HH:mm, 24h) a partir de um timestamp UTC do servidor. */
 export function fmtDateTime(ts) {
   if (!ts) return "—";
   const d = new Date(/Z|[+-]\d\d:?\d\d$/.test(ts) ? ts : ts + "Z");
-  return d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  if (Number.isNaN(d.getTime())) return "—";
+  return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
+/** Mês de um "AAAA-MM" como MM/AAAA. */
+export const fmtMonth = (ym) => (ym ? `${String(ym).slice(5, 7)}/${String(ym).slice(0, 4)}` : "—");
 export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 export function levelBar(level, cls = "") {
@@ -76,7 +86,9 @@ export function toast(msg, kind = "") {
   const el = document.createElement("div");
   el.className = `toast ${kind}`;
   el.innerHTML = msg;
-  $("#toasts").appendChild(el);
+  const box = $("#toasts");
+  box.appendChild(el);
+  while (box.children.length > 2) box.firstElementChild.remove(); // no celular, no máximo 2 avisos na tela
   setTimeout(() => el.remove(), kind === "lvl" ? 4200 : 2800);
 }
 export const toastErr = (e) => toast(esc(e?.message || e), "err");
@@ -182,4 +194,70 @@ export function formModal({ title, fields, submitLabel = "Salvar", onSubmit, ext
 
 export function hydrateIcons(root = document) {
   $$("[data-ico]", root).forEach((el) => { if (!el.firstChild) el.innerHTML = icon(el.dataset.ico); });
+}
+
+// ---------- campos de data no padrão brasileiro ----------
+// O <input type="date"> nativo mostra a data no idioma do navegador (em inglês: MM/DD/YYYY).
+// Cada um ganha na frente um campo de texto DD/MM/AAAA com máscara e um botão de calendário;
+// o nativo continua no DOM guardando o valor ISO (AAAA-MM-DD), então o resto do código não muda.
+const isoToBr = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "");
+function brToIso(br) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(br || "");
+  if (!m) return null;
+  const [, d, mo, y] = m;
+  const dt = new Date(Number(y), Number(mo) - 1, Number(d));
+  return dt.getFullYear() === Number(y) && dt.getMonth() === Number(mo) - 1 && dt.getDate() === Number(d) ? `${y}-${mo}-${d}` : null;
+}
+const maskBr = (v) => {
+  const n = v.replace(/\D/g, "").slice(0, 8);
+  return [n.slice(0, 2), n.slice(2, 4), n.slice(4, 8)].filter(Boolean).join("/");
+};
+const VALUE = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+
+export function enhanceDates(root = document) {
+  $$('input[type="date"]:not([data-br])', root).forEach((native) => {
+    native.dataset.br = "1";
+    const wrap = document.createElement("span");
+    wrap.className = "date-br";
+    if (native.style.width) wrap.style.width = native.style.width;
+    native.replaceWith(wrap);
+    const text = document.createElement("input");
+    Object.assign(text, { type: "text", inputMode: "numeric", placeholder: "DD/MM/AAAA", maxLength: 10, autocomplete: "off" });
+    text.className = "date-text";
+    text.setAttribute("aria-label", native.getAttribute("aria-label") || native.closest(".field")?.querySelector("label")?.textContent || "Data");
+    const btn = document.createElement("button");
+    Object.assign(btn, { type: "button", className: "btn sm ghost date-pick", textContent: "📅", title: "Abrir calendário" });
+    native.classList.add("date-native");
+    native.tabIndex = -1;
+    native.setAttribute("aria-hidden", "true");
+    wrap.append(text, btn, native);
+
+    const show = () => { text.value = isoToBr(VALUE.get.call(native)); text.classList.remove("bad"); };
+    // quando o código define .value no nativo, o texto acompanha
+    Object.defineProperty(native, "value", {
+      configurable: true,
+      get() { return VALUE.get.call(this); },
+      set(v) { VALUE.set.call(this, v); show(); },
+    });
+    const commit = (iso) => {
+      VALUE.set.call(native, iso);
+      native.dispatchEvent(new Event("input", { bubbles: true }));
+      native.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    text.addEventListener("input", (e) => {
+      e.stopPropagation(); // quem avisa a tela é o nativo (evita filtrar com data incompleta)
+      text.value = maskBr(text.value);
+      const iso = brToIso(text.value);
+      text.classList.toggle("bad", text.value.length === 10 && !iso);
+      if (iso) commit(iso);
+      else if (!text.value && VALUE.get.call(native)) commit("");
+    });
+    text.addEventListener("change", (e) => e.stopPropagation());
+    text.addEventListener("blur", () => { if (text.value && !brToIso(text.value)) show(); });
+    native.addEventListener("change", show);
+    btn.addEventListener("click", () => {
+      try { native.showPicker(); } catch { native.focus(); native.click(); }
+    });
+    show();
+  });
 }

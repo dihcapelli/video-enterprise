@@ -6,13 +6,16 @@ from datetime import date
 from fastapi import APIRouter, Query
 
 from .. import schemas as s
+from ..services import events as ev
 from ..services import finance as finance_svc
 from ..services import kpis as kpis_svc
+from ..services import notifications as notif_svc
 from ..services import permissions as perm
 from ..services import tasks as tasks_svc
 from .deps import DB, Me
 
 router = APIRouter()
+MODULES = {"production": "Produção", "finance": "Financeiro", "marketing": "Marketing", "data": "Dados", "ops": "Operações"}
 
 
 # ---------- tarefas ----------
@@ -27,7 +30,11 @@ def create_task(body: s.TaskIn, db: DB, me: Me):
     data = body.model_dump()
     perm.require_channel(db, me, data.get("channel_id") or perm.channel_of_platform(db, data.get("platform_id")))
     data["created_by"] = me
-    return perm.mark_tasks(db, me, [tasks_svc.create(db, data)])[0]
+    out = tasks_svc.create(db, data)
+    if out.get("channel_id"):
+        ev.task(db, "task_created", {**out, "director_id": None, "created_by": None}, me, "criou a tarefa")
+    ev.task_assigned(db, out, me)
+    return perm.mark_tasks(db, me, [out])[0]
 
 
 @router.patch("/tasks/{task_id}", response_model=s.TaskOut, tags=["tarefas"])
@@ -36,19 +43,31 @@ def update_task(task_id: int, body: s.TaskPatch, db: DB, me: Me):
     if changes.get("platform_id") and not changes.get("channel_id"):
         changes["channel_id"] = perm.channel_of_platform(db, changes["platform_id"])
     perm.require_task(db, me, task_id, changes)
-    return perm.mark_tasks(db, me, [tasks_svc.update(db, task_id, body.model_dump(), body.model_fields_set)])[0]
+    before = tasks_svc.to_out(db, tasks_svc.get(db, task_id))
+    out = tasks_svc.update(db, task_id, body.model_dump(), body.model_fields_set)
+    if out["director_id"] != before["director_id"]:
+        ev.task_assigned(db, out, me)
+    changed = ev.changed_fields(before, out, {"title": "título", "description": "descrição", "priority": "prioridade",
+                                               "due_date": "prazo", "xp": "XP", "module": "módulo"})
+    if changed:
+        ev.task(db, "task_updated", out, me, "editou a tarefa", body="Mudou: " + ", ".join(changed))
+    return perm.mark_tasks(db, me, [out])[0]
 
 
 @router.delete("/tasks/{task_id}", status_code=204, tags=["tarefas"])
 def delete_task(task_id: int, db: DB, me: Me):
     perm.require_task(db, me, task_id, manage=True)
+    t = tasks_svc.to_out(db, tasks_svc.get(db, task_id))
     tasks_svc.delete(db, task_id)
+    ev.task(db, "task_deleted", t, me, "excluiu a tarefa")
 
 
 @router.post("/tasks/{task_id}/complete", response_model=s.CompleteOut, tags=["tarefas"])
 def complete_task(task_id: int, db: DB, me: Me):
     perm.require_task(db, me, task_id)
     out = tasks_svc.complete(db, task_id, me)
+    ev.task(db, "task_done", out["task"], me, "concluiu a tarefa")
+    ev.level_up(db, out)
     perm.mark_tasks(db, me, [out["task"]])
     return out
 
@@ -56,7 +75,9 @@ def complete_task(task_id: int, db: DB, me: Me):
 @router.post("/tasks/{task_id}/reopen", response_model=s.TaskOut, tags=["tarefas"])
 def reopen_task(task_id: int, db: DB, me: Me):
     perm.require_task(db, me, task_id)
-    return perm.mark_tasks(db, me, [tasks_svc.reopen(db, task_id)])[0]
+    out = tasks_svc.reopen(db, task_id)
+    ev.task(db, "task_reopened", out, me, "reabriu a tarefa")
+    return perm.mark_tasks(db, me, [out])[0]
 
 
 # ---------- financeiro ----------
@@ -71,7 +92,12 @@ def create_entry(body: s.FinanceIn, db: DB, me: Me):
     data = body.model_dump()
     perm.require_channel(db, me, data.get("channel_id"))
     data["director_id"] = me
-    return finance_svc.create(db, data)
+    out = finance_svc.create(db, data)
+    if out.channel_id:
+        kind = "uma receita" if out.kind == "income" else "uma despesa"
+        ev.channel(db, "finance_created", out.channel_id, me, f"lançou {kind} no time",
+                   body=f"{out.description} · R$ {out.amount:.2f}".replace(".", ","))
+    return out
 
 
 @router.put("/finance/entries/{entry_id}", response_model=s.FinanceOut, tags=["financeiro"])
@@ -101,7 +127,10 @@ def list_notes(db: DB, module: str):
 
 @router.post("/notes", response_model=s.NoteOut, status_code=201, tags=["notas"])
 def create_note(body: s.NoteIn, db: DB, me: Me):
-    return finance_svc.create_note(db, body.model_dump(), me)
+    out = finance_svc.create_note(db, body.model_dump(), me)
+    notif_svc.emit(db, "note_created", f"{ev.name(db, me)} publicou uma nota em {MODULES.get(out.module, out.module)}",
+                   actor=me, body=(out.content or "")[:200], link=f"#/module/{out.module}")
+    return out
 
 
 @router.delete("/notes/{note_id}", status_code=204, tags=["notas"])
@@ -149,8 +178,14 @@ def list_snapshots(db: DB, channel_id: int | None = None,
 @router.post("/snapshots", response_model=s.SnapshotOut, status_code=201, tags=["foto-do-dia"])
 def save_snapshot(body: s.SnapshotIn, db: DB, me: Me):
     """Registra (ou substitui) a Foto do Dia X para a data + escopo informados."""
-    perm.require_channel(db, me, body.channel_id or perm.channel_of_platform(db, body.platform_id))
-    return kpis_svc.save_snapshot(db, body.model_dump(), me)
+    cid = body.channel_id or perm.channel_of_platform(db, body.platform_id)
+    perm.require_channel(db, me, cid)
+    out = kpis_svc.save_snapshot(db, body.model_dump(), me)
+    if cid:
+        from ..services.fmt import br_date
+
+        ev.channel(db, "snapshot_saved", cid, me, f"registrou a Foto do Dia {br_date(out['date'])} do time")
+    return out
 
 
 @router.get("/snapshots/series", tags=["foto-do-dia"])

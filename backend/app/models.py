@@ -104,6 +104,16 @@ class Channel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
+class ChannelCollaborator(Base):
+    """Collab: diretor convidado pelo responsável para editar o time junto com ele."""
+
+    __tablename__ = "channel_collaborators"
+
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), primary_key=True)
+    director_id: Mapped[int] = mapped_column(ForeignKey("directors.id", ondelete="CASCADE"), primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
 class ChannelPlatform(Base):
     """Presença de um time/canal numa plataforma (o canal é um departamento multiplataforma)."""
 
@@ -366,3 +376,34 @@ class CrmContact(Base):
     last_contact_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class Notification(Base):
+    """Aviso no correio de um diretor (quadro de avisos). Um registro por destinatário."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    director_id: Mapped[int] = mapped_column(ForeignKey("directors.id", ondelete="CASCADE"), index=True)
+    type: Mapped[str] = mapped_column(String(40), index=True)
+    category: Mapped[str] = mapped_column(String(20), default="geral")  # times | voce | geral
+    title: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text, default="")
+    link: Mapped[str] = mapped_column(String(200), default="")
+    channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"), nullable=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("directors.id", ondelete="SET NULL"), nullable=True)
+    ref: Mapped[str] = mapped_column(String(80), default="")  # ex.: item:12 (agrupa avisos repetidos)
+    count: Mapped[int] = mapped_column(Integer, default=1)  # quantas vezes se repetiu (agrupado)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class NotificationPref(Base):
+    """Liga/desliga um tipo de aviso para um diretor (base para parametrizar os gatilhos)."""
+
+    __tablename__ = "notification_prefs"
+
+    director_id: Mapped[int] = mapped_column(ForeignKey("directors.id", ondelete="CASCADE"), primary_key=True)
+    type: Mapped[str] = mapped_column(String(40), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+

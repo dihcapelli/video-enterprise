@@ -50,6 +50,8 @@ const ICONS = {
           "R........R", ".R......R.", "..RRRRRR..", "..........", ".........."],
   enterprise:["..KKKKKK..", ".KBBBBBBK.", ".KBKBBKBK.", ".KBBBBBBK.", ".KBKBBKBK.",
               ".KBBBBBBK.", ".KBKKKKBK.", ".KBKYYKBK.", ".KBKYYKBK.", "KKKKKKKKKK"],
+  mail:  ["..........", "KKKKKKKKKK", "KKWWWWWWKK", "KWKWWWWKWK", "KWWKWWKWWK",
+          "KWWWKKWWWK", "KWWWWWWWWK", "KWWWWWWRRK", "KKKKKKKKKK", ".........."],
   camera:["..........", "...KKK....", "KKKKKKKKKK", "KAAKKKKAAK", "KAAKBBKAAK",
           "KAKBWBBKAK", "KAAKBBKAAK", "KAAAKKAAAK", "KKKKKKKKKK", ".........."],
 };

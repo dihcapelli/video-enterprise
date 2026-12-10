@@ -5,6 +5,7 @@ from fastapi import APIRouter
 
 from .. import schemas as s
 from ..services import channels as channels_svc
+from ..services import events as ev
 from ..services import permissions as perm
 from ..services import pipelines as pipelines_svc
 from ..services import platforms as platforms_svc
@@ -32,7 +33,16 @@ def create_channel(body: s.ChannelIn, db: DB, me: Me):
     data = body.model_dump()
     if not data.get("director_id"):
         data["director_id"] = me  # quem cria é o responsável, salvo indicação
-    return perm.mark_channels(db, me, [channels_svc.create(db, data)])[0]
+    if data.get("collaborators") and data["director_id"] != me:
+        raise perm.Forbidden("Só o responsável pelo time escolhe os collabs.")
+    out = channels_svc.create(db, data)
+    if out["collaborators"]:
+        ev.channel(db, "collab_added", out["id"], me, "convidou você para a collab do time", to=out["collaborators"],
+                   body="Agora você edita este time junto com o responsável.")
+    if out.get("director_id") and out["director_id"] != me:
+        ev.channel(db, "channel_transferred", out["id"], me, "deixou você como responsável pelo novo time",
+                   to=out["director_id"])
+    return perm.mark_channels(db, me, [out])[0]
 
 
 @router.get("/channels/{channel_id}", response_model=s.ChannelOut, tags=["canais"])
@@ -42,14 +52,54 @@ def get_channel(channel_id: int, db: DB, me: Me):
 
 @router.patch("/channels/{channel_id}", response_model=s.ChannelOut, tags=["canais"])
 def update_channel(channel_id: int, body: s.ChannelPatch, db: DB, me: Me):
-    perm.require_channel(db, me, channel_id)
-    return perm.mark_channels(db, me, [channels_svc.update(db, channel_id, body.model_dump(), body.model_fields_set)])[0]
+    ch = perm.require_channel(db, me, channel_id)
+    old_resp = ch.director_id
+    if "director_id" in body.model_fields_set and body.director_id != ch.director_id:
+        perm.require_channel_owner(db, me, channel_id)  # passar a responsabilidade: só o responsável
+    before = channels_svc.to_out(db, ch)
+    out = channels_svc.update(db, channel_id, body.model_dump(), body.model_fields_set)
+    if out["director_id"] != old_resp and out["director_id"]:
+        ev.channel(db, "channel_transferred", channel_id, me, "passou para você a responsabilidade do time", to=out["director_id"])
+    labels = {"name": "nome", "status": "status", "priority": "prioridade", "niche": "nicho", "notes": "observações", "tags": "tags"}
+    changed = ev.changed_fields(before, out, labels)
+    if changed:
+        ev.channel(db, "channel_updated", channel_id, me, "editou o time", body="Mudou: " + ", ".join(changed))
+    return perm.mark_channels(db, me, [channels_svc.to_out(db, channels_svc.get(db, channel_id))])[0]
 
 
 @router.delete("/channels/{channel_id}", status_code=204, tags=["canais"])
 def delete_channel(channel_id: int, db: DB, me: Me):
-    perm.require_channel(db, me, channel_id)
+    perm.require_channel_owner(db, me, channel_id)
+    ev.channel(db, "channel_deleted", channel_id, me, "excluiu o time")
     channels_svc.delete(db, channel_id)
+
+
+@router.put("/channels/{channel_id}/collaborators", response_model=s.ChannelOut, tags=["canais"])
+def set_collaborators(channel_id: int, body: s.CollaboratorsIn, db: DB, me: Me):
+    """Collab: o responsável escolhe quais diretores editam o time junto com ele."""
+    perm.require_channel_owner(db, me, channel_id)
+    before = set(perm.CollaboratorRepo(db).of_channel(channel_id))
+    out = channels_svc.set_collaborators(db, channel_id, body.director_ids)
+    after = set(out["collaborators"])
+    if after - before:
+        ev.channel(db, "collab_added", channel_id, me, "convidou você para a collab do time", to=list(after - before),
+                   body="Agora você edita este time junto com o responsável.")
+    if before - after:
+        ev.channel(db, "collab_removed", channel_id, me, "tirou você da collab do time", to=list(before - after))
+    return perm.mark_channels(db, me, [out])[0]
+
+
+@router.delete("/channels/{channel_id}/collaborators/{director_id}", response_model=s.ChannelOut, tags=["canais"])
+def remove_collaborator(channel_id: int, director_id: int, db: DB, me: Me):
+    """O responsável tira alguém da collab; o próprio collab pode sair."""
+    if director_id != me:
+        perm.require_channel_owner(db, me, channel_id)
+    out = channels_svc.remove_collaborator(db, channel_id, director_id)
+    if director_id != me:
+        ev.channel(db, "collab_removed", channel_id, me, "tirou você da collab do time", to=director_id)
+    else:
+        ev.channel(db, "channel_updated", channel_id, me, "saiu da collab do time")
+    return perm.mark_channels(db, me, [out])[0]
 
 
 @router.put("/channels/{channel_id}/pipeline", response_model=s.ChannelOut, tags=["canais"])
@@ -57,6 +107,8 @@ def assign_pipeline(channel_id: int, body: s.AssignPipelineIn, db: DB, me: Me):
     ch = perm.require_channel(db, me, channel_id)
     pipelines_svc.assign(db, ch, body.pipeline_id)
     db.commit()
+    ev.channel(db, "pipeline_changed", channel_id, me, "trocou o pipeline do time",
+               body=f"Agora: {pipelines_svc.effective_for(db, ch).name}")
     return perm.mark_channels(db, me, [channels_svc.to_out(db, ch)])[0]
 
 
@@ -66,6 +118,7 @@ def customize_pipeline(channel_id: int, db: DB, me: Me):
     ch = perm.require_channel(db, me, channel_id)
     p = pipelines_svc.customize_for_channel(db, ch)
     db.commit()
+    ev.channel(db, "pipeline_changed", channel_id, me, "criou um pipeline específico para o time")
     return pipelines_svc.to_out(db, p)
 
 
@@ -90,19 +143,25 @@ def list_platforms(channel_id: int, db: DB):
 @router.post("/channels/{channel_id}/platforms", response_model=s.PlatformOut, status_code=201, tags=["canais"])
 def add_platform(channel_id: int, body: s.PlatformIn, db: DB, me: Me):
     perm.require_channel(db, me, channel_id)
-    return platforms_svc.to_out(platforms_svc.create(db, channel_id, body.model_dump()))
+    out = platforms_svc.to_out(platforms_svc.create(db, channel_id, body.model_dump()))
+    ev.channel(db, "platform_changed", channel_id, me, f"adicionou {out['label']} ao time")
+    return out
 
 
 @router.patch("/platforms/{platform_id}", response_model=s.PlatformOut, tags=["canais"])
 def update_platform(platform_id: int, body: s.PlatformPatch, db: DB, me: Me):
     perm.require_platform(db, me, platform_id)
-    return platforms_svc.to_out(platforms_svc.update(db, platform_id, body.model_dump()))
+    out = platforms_svc.to_out(platforms_svc.update(db, platform_id, body.model_dump()))
+    ev.channel(db, "platform_changed", out["channel_id"], me, f"editou a plataforma {out['label']} do time")
+    return out
 
 
 @router.delete("/platforms/{platform_id}", status_code=204, tags=["canais"])
 def delete_platform(platform_id: int, db: DB, me: Me):
     perm.require_platform(db, me, platform_id)
+    p = platforms_svc.to_out(platforms_svc.get(db, platform_id))
     platforms_svc.delete(db, platform_id)
+    ev.channel(db, "platform_changed", p["channel_id"], me, f"removeu {p['label']} do time")
 
 
 @router.get("/channels/{channel_id}/board", tags=["produção"])
@@ -201,25 +260,45 @@ def list_items(db: DB, me: Me, channel_id: int | None = None, director_id: int |
 @router.post("/items", response_model=s.ItemOut, status_code=201, tags=["produção"])
 def create_item(body: s.ItemIn, db: DB, me: Me):
     perm.require_channel(db, me, body.channel_id)
-    return perm.mark_items(db, me, [production_svc.create(db, body.model_dump())])[0]
+    out = production_svc.create(db, body.model_dump())
+    ev.item(db, "item_created", out, me, "criou o item", to=[])
+    if body.director_id:
+        ev.item_assigned(db, out, me)
+    return perm.mark_items(db, me, [out])[0]
 
 
 @router.patch("/items/{item_id}", response_model=s.ItemOut, tags=["produção"])
 def update_item(item_id: int, body: s.ItemPatch, db: DB, me: Me):
     perm.require_item(db, me, item_id, body.model_dump(include=body.model_fields_set))
-    return perm.mark_items(db, me, [production_svc.update(db, item_id, body.model_dump(), body.model_fields_set)])[0]
+    before = production_svc.to_out(db, production_svc.get(db, item_id))
+    out = production_svc.update(db, item_id, body.model_dump(), body.model_fields_set)
+    if out["director_id"] != before["director_id"]:
+        ev.item_assigned(db, out, me)
+    changed = ev.changed_fields(before, out, ev.ITEM_FIELDS)
+    if changed:
+        ev.item(db, "item_updated", out, me, "editou o item", body="Mudou: " + ", ".join(changed))
+    return perm.mark_items(db, me, [out])[0]
 
 
 @router.delete("/items/{item_id}", status_code=204, tags=["produção"])
 def delete_item(item_id: int, db: DB, me: Me):
     perm.require_item(db, me, item_id, manage=True)
+    it = production_svc.to_out(db, production_svc.get(db, item_id))
     production_svc.delete(db, item_id)
+    ev.item(db, "item_deleted", it, me, "excluiu o item")
 
 
 @router.post("/items/{item_id}/advance", response_model=s.AdvanceOut, tags=["produção"])
 def advance_item(item_id: int, db: DB, me: Me):
-    perm.require_item(db, me, item_id)
+    it = perm.require_item(db, me, item_id)
+    stage = ev.stage_name(db, it.stage_id)
     out = production_svc.advance(db, item_id, me)
+    if out["item"]["status"] == "done":
+        ev.item(db, "item_published", out["item"], me, "finalizou o item", body=f"Última etapa: {stage}")
+    else:
+        ev.item(db, "item_stage_done", out["item"], me, f'concluiu "{stage}" em',
+                body=f"Agora em: {ev.stage_name(db, out['item']['stage_id'])}")
+    ev.level_up(db, out)
     perm.mark_items(db, me, [out["item"]])
     return out
 
@@ -227,22 +306,30 @@ def advance_item(item_id: int, db: DB, me: Me):
 @router.post("/items/{item_id}/back", response_model=s.ItemOut, tags=["produção"])
 def back_item(item_id: int, db: DB, me: Me):
     perm.require_item(db, me, item_id)
-    return perm.mark_items(db, me, [production_svc.back(db, item_id)])[0]
+    out = production_svc.back(db, item_id)
+    ev.item(db, "item_back", out, me, "voltou para retrabalho o item", body=f"Agora em: {ev.stage_name(db, out['stage_id'])}")
+    return perm.mark_items(db, me, [out])[0]
 
 
 @router.post("/items/{item_id}/move", response_model=s.ItemOut, tags=["produção"])
 def move_item(item_id: int, body: s.MoveIn, db: DB, me: Me):
     perm.require_item(db, me, item_id)
-    return perm.mark_items(db, me, [production_svc.move(db, item_id, body.stage_id)])[0]
+    out = production_svc.move(db, item_id, body.stage_id)
+    ev.item(db, "item_moved", out, me, "moveu o item", body=f"Agora em: {ev.stage_name(db, out['stage_id'])}")
+    return perm.mark_items(db, me, [out])[0]
 
 
 @router.post("/items/{item_id}/block", response_model=s.ItemOut, tags=["produção"])
 def block_item(item_id: int, body: s.BlockIn, db: DB, me: Me):
     perm.require_item(db, me, item_id)
-    return perm.mark_items(db, me, [production_svc.set_blocked(db, item_id, True, body.reason)])[0]
+    out = production_svc.set_blocked(db, item_id, True, body.reason)
+    ev.item(db, "item_blocked", out, me, "bloqueou o item", body=f"Motivo: {body.reason}" if body.reason else "")
+    return perm.mark_items(db, me, [out])[0]
 
 
 @router.post("/items/{item_id}/unblock", response_model=s.ItemOut, tags=["produção"])
 def unblock_item(item_id: int, db: DB, me: Me):
     perm.require_item(db, me, item_id)
-    return perm.mark_items(db, me, [production_svc.set_blocked(db, item_id, False)])[0]
+    out = production_svc.set_blocked(db, item_id, False)
+    ev.item(db, "item_unblocked", out, me, "desbloqueou o item")
+    return perm.mark_items(db, me, [out])[0]

@@ -34,7 +34,9 @@ function frame(ctx, w, h, min, max, labels) {
     ctx.textAlign = "right";
     ctx.fillText(axisFmt(v, (max - min) / 4), pad.l - 6, y + 5);
   }
-  const step = Math.max(1, Math.ceil(labels.length / Math.max(1, Math.floor(iw / 70))));
+  // pula rótulos que não cabem (datas DD/MM/AAAA são largas)
+  const lw = Math.max(40, ...labels.map((l) => ctx.measureText(String(l)).width)) + 12;
+  const step = Math.max(1, Math.ceil(labels.length / Math.max(1, Math.floor(iw / lw))));
   ctx.textAlign = "center";
   labels.forEach((l, i) => {
     if (i % step) return;
@@ -87,6 +89,8 @@ export function barChart(canvas, labels, series) {
   const max = Math.max(1, ...series.flatMap((s) => s.values));
   const { pad, iw, ih } = frame(ctx, w, h, 0, max, []);
   const n = labels.length, group = iw / n, bw = Math.max(4, Math.floor((group * 0.7) / series.length));
+  const lw = Math.max(1, ...labels.map((l) => ctx.measureText(String(l)).width)) + 10;
+  const lstep = Math.max(1, Math.ceil(lw / group));
   ctx.textAlign = "center";
   labels.forEach((l, i) => {
     const gx = pad.l + group * i + (group - bw * series.length) / 2;
@@ -98,6 +102,6 @@ export function barChart(canvas, labels, series) {
       ctx.fillStyle = s.color; ctx.fillRect(x + 2, y + 2, bw - 4, Math.max(0, bh - 2));
     });
     ctx.fillStyle = C.text;
-    if (i % Math.max(1, Math.ceil(n / Math.floor(iw / 60))) === 0) ctx.fillText(l, pad.l + group * i + group / 2, h - 6);
+    if (i % lstep === 0) ctx.fillText(l, pad.l + group * i + group / 2, h - 6);
   });
 }

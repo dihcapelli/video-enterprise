@@ -4,13 +4,26 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Priority = Literal["low", "medium", "high", "critical"]
 ChannelStatus = Literal["planning", "active", "paused", "archived"]
 Module = Literal["production", "finance", "marketing", "data", "ops"]
 MetricKind = Literal["number", "currency", "percent"]
 
+
+
+class InModel(BaseModel):
+    """Entrada de criação: texto opcional enviado como null (campo vazio no formulário) vira o padrão."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _null_text_to_default(cls, data):
+        if isinstance(data, dict):
+            fields = cls.model_fields
+            return {k: v for k, v in data.items()
+                    if not (v is None and k in fields and fields[k].annotation is str and not fields[k].is_required())}
+        return data
 
 class ORM(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -89,7 +102,7 @@ class StageOut(ORM):
     xp_reward: int
 
 
-class PipelineIn(BaseModel):
+class PipelineIn(InModel):
     name: str = Field(min_length=1, max_length=80)
     description: str = ""
     stages: list[StageIn] = Field(default_factory=list)
@@ -133,7 +146,7 @@ def _norm_tags(v):
     return out
 
 
-class PlatformIn(BaseModel):
+class PlatformIn(InModel):
     platform: str = Field(min_length=1, max_length=30)
     handle: str = Field(default="", max_length=80)
     url: str = Field(default="", max_length=300)
@@ -162,7 +175,7 @@ class PlatformOut(BaseModel):
     active_items: int = 0
 
 
-class ChannelIn(BaseModel):
+class ChannelIn(InModel):
     name: str = Field(min_length=1, max_length=80)
     platform: str = Field(default="youtube", max_length=30)
     niche: str = Field(default="", max_length=60)
@@ -173,6 +186,7 @@ class ChannelIn(BaseModel):
     director_id: int | None = None
     pipeline_id: int | None = None
     platforms: list[PlatformIn] = Field(default_factory=list)
+    collaborators: list[int] = Field(default_factory=list, max_length=20)
 
     _tags = field_validator("tags", mode="before")(_norm_tags)
 
@@ -200,6 +214,7 @@ class ChannelOut(BaseModel):
     tags: list[str]
     notes: str
     director_id: int | None
+    collaborators: list[int] = Field(default_factory=list)
     pipeline_id: int | None
     effective_pipeline_id: int | None
     effective_pipeline_name: str | None
@@ -211,10 +226,16 @@ class ChannelOut(BaseModel):
     platforms: list[PlatformOut] = Field(default_factory=list)
     created_at: datetime
     can_edit: bool = False
+    can_manage: bool = False
+    is_collab: bool = False
+
+
+class CollaboratorsIn(BaseModel):
+    director_ids: list[int] = Field(default_factory=list, max_length=20)
 
 
 # ---------- Produção ----------
-class ItemIn(BaseModel):
+class ItemIn(InModel):
     channel_id: int
     platform_id: int | None = None
     title: str = Field(min_length=1, max_length=160)
@@ -270,7 +291,7 @@ class AdvanceOut(BaseModel):
 
 
 # ---------- Tarefas ----------
-class TaskIn(BaseModel):
+class TaskIn(InModel):
     title: str = Field(min_length=1, max_length=160)
     description: str = ""
     module: Module = "ops"
@@ -322,7 +343,7 @@ class CompleteOut(BaseModel):
 
 
 # ---------- Financeiro ----------
-class FinanceIn(BaseModel):
+class FinanceIn(InModel):
     date: date
     kind: Literal["income", "expense"]
     category: str = Field(default="geral", max_length=60)
@@ -344,7 +365,7 @@ class FinanceOut(ORM):
 
 
 # ---------- Notas ----------
-class NoteIn(BaseModel):
+class NoteIn(InModel):
     module: Module
     content: str = Field(min_length=1, max_length=4000)
     pinned: bool = False
