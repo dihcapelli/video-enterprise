@@ -19,14 +19,42 @@ def mk_channel(client, **kw):
     return r.json()
 
 
-def test_max_three_directors(client):
-    # o diretor de teste ocupa a sala 1
-    for i in range(2):
+def test_hire_many_directors(client):
+    # o diretor de teste ocupa a sala 1; não há mais limite de 3
+    for i in range(5):
         d = mk_director(client, f"D{i}", login=False)
         assert d["slot"] == i + 2
         assert d["level"]["level"] == 1
-    r = client.post("/api/directors", json={"name": "D4", "password": "senha123"})
-    assert r.status_code == 409
+    assert len(client.get("/api/directors").json()) == 6
+    # a sala informada à mão continua sendo respeitada
+    assert client.post("/api/directors", json={"name": "Z", "password": "senha123", "slot": 3}).status_code == 409
+
+
+def test_hiring_requires_login_after_the_first_director(client):
+    token = client.headers.pop("Authorization")
+    r = client.post("/api/directors", json={"name": "Intruso", "password": "senha123"})
+    assert r.status_code == 401 and "contratar" in r.json()["detail"]
+    assert len(client.get("/api/directors").json()) == 1
+    client.headers["Authorization"] = token
+    assert client.post("/api/directors", json={"name": "Contratada", "password": "senha123"}).status_code == 201
+
+
+def test_office_always_offers_a_vacant_room_to_hire(client):
+    rooms = client.get("/api/office").json()["rooms"]
+    assert [r["slot"] for r in rooms] == [1, 2] and rooms[1]["director"] is None
+    for i in range(3):
+        mk_director(client, f"D{i}", login=False)
+    rooms = client.get("/api/office").json()["rooms"]
+    assert [r["slot"] for r in rooms] == [1, 2, 3, 4, 5]
+    assert rooms[-1]["director"] is None and all(r["director"] for r in rooms[:-1])
+    # a sala de quem saiu volta a ficar disponível
+    gone = rooms[1]["director"]["id"]
+    from conftest import login_as as _login
+
+    _login(client, gone)
+    assert client.delete(f"/api/directors/{gone}").status_code == 204
+    _login(client, rooms[0]["director"]["id"])
+    assert client.get("/api/office").json()["rooms"][-1]["slot"] == 2
 
 
 def test_channel_tags_and_filters(client):

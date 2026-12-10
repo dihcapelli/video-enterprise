@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from ..models import Agent, Channel, FinanceEntry, Note, ProductionItem, Task
+from ..models import Agent, Channel, CrmCompany, CrmContact, FinanceEntry, Note, ProductionItem, Task
 from ..repositories import (
     AgentRepo,
     ChannelRepo,
@@ -28,6 +28,7 @@ from ..repositories import (
     SnapshotRepo,
     TaskRepo,
 )
+from ..repositories.crm import CrmCompanyRepo, CrmContactRepo
 from .errors import Forbidden, NotFound
 
 
@@ -221,4 +222,41 @@ def mark_agents(session: Session, me: int | None, rows: list[dict]) -> list[dict
             r["can_edit"] = channel_ok(me, resp.get(r["channel_id"])) or r.get("director_id") == me
         else:
             r["can_edit"] = r.get("director_id") in (None, me)
+    return rows
+
+
+# ---------------------------------------------------------------- Enterprise (CRM comercial)
+# Qualquer diretor logado vê o CRM inteiro. Empresa e contatos: só o responsável comercial edita
+# (apaga ou passa a empresa adiante). Empresa sem responsável: qualquer diretor edita e assume.
+def crm_company_ok(me: int, responsible: int | None) -> bool:
+    return responsible is None or responsible == me
+
+
+def require_crm_company(session: Session, me: int, company_id: int) -> CrmCompany:
+    c = CrmCompanyRepo(session).get(company_id)
+    if not c:
+        raise NotFound("Empresa não encontrada")
+    if not crm_company_ok(me, c.director_id):
+        raise Forbidden(f"Somente {_who(session, c.director_id)}, responsável pela empresa \"{c.name}\", pode editar isto.")
+    return c
+
+
+def require_crm_contact(session: Session, me: int, contact_id: int) -> CrmContact:
+    ct = CrmContactRepo(session).get(contact_id)
+    if not ct:
+        raise NotFound("Contato não encontrado")
+    require_crm_company(session, me, ct.company_id)
+    return ct
+
+
+def mark_crm_companies(me: int | None, rows: list[dict]) -> list[dict]:
+    for r in rows:
+        r["can_edit"] = bool(me) and crm_company_ok(me, r.get("director_id"))
+    return rows
+
+
+def mark_crm_contacts(session: Session, me: int | None, rows: list[dict]) -> list[dict]:
+    resp = {c.id: c.director_id for c in CrmCompanyRepo(session).list()}
+    for r in rows:
+        r["can_edit"] = bool(me) and crm_company_ok(me, resp.get(r["company_id"]))
     return rows

@@ -9,8 +9,7 @@ from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
-from ..config import settings as app_settings
-from ..models import Task, XpEvent
+from ..models import Director, Task, XpEvent
 from ..models import now as utcnow
 from ..repositories import DirectorRepo, TaskRepo, XpRepo
 from . import channels as channels_svc
@@ -18,8 +17,11 @@ from . import directors as directors_svc
 
 
 def overview(session: Session) -> dict:
-    directors = {d.slot: directors_svc.to_out(session, d) for d in DirectorRepo(session).list()}
+    directors = {d.slot: directors_svc.to_out(session, d) for d in DirectorRepo(session).list(order_by=Director.slot)}
     names = {d["id"]: d["name"] for d in directors.values()}
+    # uma sala por diretor, mais uma vaga no fim (o botão de contratar um novo diretor)
+    rooms = [{"slot": slot, "director": d} for slot, d in directors.items()]
+    rooms.append({"slot": directors_svc.next_free_slot(set(directors)), "director": None})
     open_tasks = TaskRepo(session).list(Task.status == "open")
     since = utcnow() - timedelta(hours=24)
     teams = []
@@ -37,7 +39,7 @@ def overview(session: Session) -> dict:
     recent = XpRepo(session).list(XpEvent.created_at >= since, order_by=XpEvent.created_at.desc())
     done_today = TaskRepo(session).list(Task.status == "done", Task.completed_at >= since)
     return {
-        "rooms": [{"slot": n, "director": directors.get(n)} for n in range(1, app_settings.max_directors + 1)],
+        "rooms": rooms,
         "teams": teams,
         "stats": {
             "items_active": sum(t["active_items"] for t in teams),

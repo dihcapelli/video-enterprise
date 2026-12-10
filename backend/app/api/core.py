@@ -23,9 +23,9 @@ def list_directors(db: DB):
 
 
 @router.post("/directors", response_model=s.DirectorOut, status_code=201, tags=["diretores"])
-def create_director(body: s.DirectorIn, db: DB):
-    """Ocupa uma sala vaga (exige definir a senha da sala)."""
-    return directors_svc.create(db, body.model_dump())
+def create_director(body: s.DirectorIn, db: DB, actor: Actor):
+    """Contrata um diretor. Só o primeiro é criado sem login; os demais exigem um diretor logado."""
+    return directors_svc.create(db, body.model_dump(), actor)
 
 
 @router.patch("/directors/{director_id}", response_model=s.DirectorOut, tags=["diretores"])

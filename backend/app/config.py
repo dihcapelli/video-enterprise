@@ -43,7 +43,6 @@ class Settings:
     )
     serve_frontend: bool = field(default_factory=lambda: os.getenv("SERVE_FRONTEND", "1") == "1")
     seed_demo: bool = field(default_factory=lambda: os.getenv("SEED_DEMO", "1") == "1")
-    max_directors: int = 3
 
 
 settings = Settings()

@@ -30,7 +30,7 @@ class DirectorIn(BaseModel):
     title: str = Field(default="Diretor", max_length=80)
     color: str = Field(default="#3b82f6", pattern=r"^#[0-9a-fA-F]{6}$")
     sprite: str = Field(default="classic", max_length=20)
-    slot: int | None = Field(default=None, ge=1, le=3)
+    slot: int | None = Field(default=None, ge=1, le=999)
     appearance: dict = Field(default_factory=dict)
     password: str = Field(min_length=4, max_length=128)
 
@@ -517,3 +517,129 @@ class LoginIn(BaseModel):
 class PasswordChangeIn(BaseModel):
     current: str = Field(min_length=1, max_length=128)
     new: str = Field(min_length=4, max_length=128)
+
+
+# ---------------------------------------------------------------- Enterprise (CRM comercial)
+CrmStatus = Literal["target", "prospect", "client", "inactive"]
+CrmPriority = Literal["A", "B", "C"]
+CrmSize = Literal["", "micro", "small", "medium", "large"]
+CrmRole = Literal["", "decisor", "influenciador", "usuario", "bloqueador"]
+CrmRelationship = Literal["frio", "morno", "quente"]
+
+
+class CrmCompanyIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    segment: str = Field(default="", max_length=60)
+    size: CrmSize = ""
+    city: str = Field(default="", max_length=60)
+    state: str = Field(default="", max_length=2)
+    website: str = Field(default="", max_length=200)
+    status: CrmStatus = "target"
+    priority: CrmPriority = "B"
+    source: str = Field(default="", max_length=80)
+    tags: list[str] = Field(default_factory=list)
+    notes: str = ""
+    director_id: int | None = None
+    _tags = field_validator("tags", mode="before")(_norm_tags)
+
+    @field_validator("state")
+    @classmethod
+    def _uf(cls, v: str) -> str:
+        return v.strip().upper()
+
+
+class CrmCompanyPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    segment: str | None = Field(default=None, max_length=60)
+    size: CrmSize | None = None
+    city: str | None = Field(default=None, max_length=60)
+    state: str | None = Field(default=None, max_length=2)
+    website: str | None = Field(default=None, max_length=200)
+    status: CrmStatus | None = None
+    priority: CrmPriority | None = None
+    source: str | None = Field(default=None, max_length=80)
+    tags: list[str] | None = None
+    notes: str | None = None
+    director_id: int | None = None
+    _tags = field_validator("tags", mode="before")(_norm_tags)
+
+    @field_validator("state")
+    @classmethod
+    def _uf(cls, v: str | None) -> str | None:
+        return v.strip().upper() if v is not None else v
+
+
+class CrmCompanyOut(BaseModel):
+    id: int
+    name: str
+    segment: str
+    size: str
+    city: str
+    state: str
+    website: str
+    status: str
+    priority: str
+    source: str
+    tags: list[str]
+    notes: str
+    director_id: int | None
+    contacts_count: int = 0
+    can_edit: bool = False
+    created_at: datetime
+    updated_at: datetime
+
+
+class CrmContactIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    job_title: str = Field(default="", max_length=100)
+    department: str = Field(default="", max_length=80)
+    email: str = Field(default="", max_length=150)
+    phone: str = Field(default="", max_length=40)
+    linkedin: str = Field(default="", max_length=200)
+    role_in_deal: CrmRole = ""
+    relationship: CrmRelationship = "frio"
+    reports_to_id: int | None = None
+    last_contact_at: date | None = None
+    notes: str = ""
+
+
+class CrmContactPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    job_title: str | None = Field(default=None, max_length=100)
+    department: str | None = Field(default=None, max_length=80)
+    email: str | None = Field(default=None, max_length=150)
+    phone: str | None = Field(default=None, max_length=40)
+    linkedin: str | None = Field(default=None, max_length=200)
+    role_in_deal: CrmRole | None = None
+    relationship: CrmRelationship | None = None
+    reports_to_id: int | None = None
+    last_contact_at: date | None = None
+    notes: str | None = None
+
+
+class CrmContactOut(ORM):
+    id: int
+    company_id: int
+    name: str
+    job_title: str
+    department: str
+    email: str
+    phone: str
+    linkedin: str
+    role_in_deal: str
+    relationship: str
+    reports_to_id: int | None
+    last_contact_at: date | None
+    notes: str
+    created_at: datetime
+    can_edit: bool = False
+
+
+class CrmOrgNode(BaseModel):
+    id: int
+    name: str
+    job_title: str
+    department: str
+    role_in_deal: str
+    relationship: str
+    children: list[CrmOrgNode] = Field(default_factory=list)

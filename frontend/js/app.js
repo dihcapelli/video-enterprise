@@ -12,6 +12,7 @@ const VIEWS = {
   module: () => import("./views/module.js"),
   ai: () => import("./views/ai.js"),
   data: () => import("./views/data.js"),
+  enterprise: () => import("./views/enterprise.js"),
   settings: () => import("./views/settings.js"),
 };
 
@@ -49,6 +50,7 @@ function renderHud() {
     </div>
     <span class="lv">Lv ${me.level.level}</span>
     ${levelBar(me.level)}
+    <a class="btn sm ghost" href="#/enterprise" title="Ambiente Enterprise (CRM)" aria-label="Enterprise"><i class="ico" data-ico="enterprise"></i><span class="hide-sm">Enterprise</span></a>
     <a class="btn sm ghost" href="#/office" title="Vista do escritório" aria-label="Escritório"><i class="ico" data-ico="office"></i><span class="hide-sm">Escritório</span></a>
     <button class="btn sm ghost" data-logout title="Sair da sala (trancar)" aria-label="Sair"><i class="ico" data-ico="power"></i><span class="hide-sm">Sair</span></button>`;
 }
@@ -63,6 +65,14 @@ async function route() {
 
   document.body.classList.toggle("no-nav", !ctx.me || !session.token);
   document.body.classList.toggle("office-view", view === "office");
+  const ent = view === "enterprise";
+  document.body.classList.toggle("enterprise-mode", ent);
+  $("#bottomnav").hidden = false;
+  $("#bottomnav-studio").hidden = ent;
+  $("#bottomnav-ent").hidden = !ent;
+  $(".brand").setAttribute("href", ent ? "#/enterprise" : "#/room");
+  $(".brand-text").innerHTML = ent ? "ENTER<b>PRISE</b>" : "STUDIO<b>16</b>";
+  $$("#bottomnav-ent a").forEach((a) => a.classList.toggle("on", a.dataset.entnav === (params[0] === "company" ? "companies" : params[0] || "home")));
   $$("#bottomnav a").forEach((a) => a.classList.toggle("on", a.dataset.nav === view));
   renderHud();
 

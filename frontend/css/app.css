@@ -250,7 +250,7 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 /* ---------- navegação inferior (mobile) ---------- */
 .bottomnav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: block;
   background: var(--bg-2); border-top: var(--px) solid #000; box-shadow: 0 calc(-1 * var(--px)) 0 var(--line);
   padding-bottom: var(--safe-b);
 }
@@ -507,3 +507,33 @@ b.g { color: var(--green); } b.b { color: var(--blue); } b.r { color: var(--red)
   .av-stage { width: 72px; height: 108px; }
   .av-opts { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
 }
+
+/* ---------- Enterprise: ambiente à parte (outra "empresa") ---------- */
+.bn-set { display: grid; grid-template-columns: repeat(5, 1fr); }
+.bn-set[hidden] { display: none; }
+#bottomnav-ent { grid-template-columns: repeat(3, 1fr); }
+body.enterprise-mode { --gold: #3ddbc4; --line: #1f4a52; --bg-2: #0f2430; }
+body.enterprise-mode .topbar { border-bottom-color: #3ddbc4; }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 16px; margin: 0; }
+.kv dt { font-family: var(--font-pixel); font-size: 8px; color: var(--ink-dim); margin-bottom: 4px; }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.kv .wide { grid-column: 1 / -1; }
+.pre { white-space: pre-wrap; }
+.ent-target { background: var(--blue); color: #000; }
+.ent-prospect { background: var(--orange); color: #000; }
+.ent-client { background: var(--green); color: #000; }
+.ent-inactive { background: #55607f; color: #fff; }
+.ent-p-A { background: var(--red); color: #000; }
+.ent-p-B { background: var(--orange); color: #000; }
+.ent-p-C { background: #55607f; color: #fff; }
+.ent-role-decisor { background: var(--gold); color: #000; }
+.ent-role-bloqueador { background: var(--red); color: #000; }
+.ent-rel-quente { background: var(--red); color: #000; }
+.ent-rel-morno { background: var(--orange); color: #000; }
+.ent-rel-frio { background: var(--blue); color: #000; }
+.org, .org ul { list-style: none; margin: 0; padding-left: 22px; border-left: 2px dashed var(--line); }
+.org { padding-left: 0; border-left: 0; }
+.org li { margin: 8px 0; }
+.org-node { display: inline-flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--bg-2); border: 2px solid #000; box-shadow: inset 0 0 0 2px var(--line); }
+.org-node.click { cursor: pointer; }
+.org-node small { color: var(--ink-dim); }

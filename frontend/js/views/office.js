@@ -5,7 +5,8 @@ import { api, session } from "../api.js";
 import { avatarEditor, avatarSvg, defaultAppearance, directorSvg, npcAppearance } from "../avatar.js";
 import { esc, fmtDateTime, formHtml, levelBar, modal, pfChip, readForm, toast, toastErr } from "../ui.js";
 
-const ROOM_COLORS = ["#3b82f6", "#e5484d", "#30a46c"];
+const ROOM_COLORS = ["#3b82f6", "#e5484d", "#30a46c", "#f2c94c", "#a371f7", "#f08c3a"];
+const roomColor = (slot) => ROOM_COLORS[(slot - 1) % ROOM_COLORS.length];
 const REFRESH_MS = 20000;
 
 export async function render(el, _params, ctx) {
@@ -29,9 +30,18 @@ export async function render(el, _params, ctx) {
       if (room) {
         const slot = Number(room.dataset.room);
         const d = data.rooms.find((r) => r.slot === slot)?.director;
-        if (!d) return hire(ctx, slot);
+        if (!d) {
+          if (!ctx.directors.length || (session.token && ctx.me)) { if (await hire(ctx, slot)) await reload(); }
+          else toast("Entre na sala de um diretor para contratar um novo.", "err");
+          return;
+        }
         if (isMine(d)) return ctx.go("#/room");
         return login(ctx, d);
+      }
+      if (t.closest("[data-hire]")) {
+        const free = data.rooms.find((r) => !r.director);
+        if (free) { if (await hire(ctx, free.slot)) await reload(); }
+        return;
       }
       if (t.closest("[data-edit-me]")) { if (await characterModal(ctx, ctx.me)) await reload(); return; }
       if (t.closest("[data-enter]")) return ctx.go("#/room");
@@ -56,6 +66,7 @@ function sceneHtml(data, ctx) {
     <section class="office" aria-label="Escritório">
       <div class="office-head">
         <h1>ESCRITÓRIO</h1>
+        ${me ? `<button type="button" class="btn sm primary" data-hire>+ Contratar diretor</button>` : ""}
         <span class="dim">${me ? `Você está como <b>${esc(me.name)}</b>. Toque numa sala para trocar de diretor.` : "Toque na sua sala e digite a senha para entrar."}</span>
       </div>
 
@@ -102,7 +113,7 @@ function sceneHtml(data, ctx) {
 
 function roomHtml(r, me) {
   const d = r.director;
-  const accent = d?.color || ROOM_COLORS[r.slot - 1];
+  const accent = d?.color || roomColor(r.slot);
   if (!d) {
     return `<div class="droom-wrap"><button type="button" class="droom vacant" data-room="${r.slot}" style="--accent:${accent}" aria-label="Sala ${r.slot} vazia: contratar diretor">
       <span class="droom-wall"><span class="plate">SALA ${r.slot}</span></span>
@@ -187,24 +198,31 @@ async function hire(ctx, slot) {
     { name: "confirm", label: "Repita a senha", type: "password", required: true },
   ];
   let editor;
+  const first = !ctx.directors.length || !(session.token && ctx.me);
   return modal({
     title: `Contratar diretor — Sala ${slot}`, wide: true,
     body: `${formHtml(fields)}<label style="margin-top:4px">Personagem</label><div id="av-ed"></div>`,
     onMount: (root) => {
-      editor = avatarEditor(root.querySelector("#av-ed"), defaultAppearance(ROOM_COLORS[slot - 1]));
+      editor = avatarEditor(root.querySelector("#av-ed"), defaultAppearance(roomColor(slot)));
       root.querySelector("[name=name]").focus();
     },
-    actions: [{ label: "Cancelar", cls: "ghost", value: false }, { label: "Contratar e entrar", cls: "primary", onClick: async (root) => {
+    actions: [{ label: "Cancelar", cls: "ghost", value: false }, { label: first ? "Contratar e entrar" : "Contratar", cls: "primary", onClick: async (root) => {
       const f = readForm(root, fields);
       if (f.password !== f.confirm) throw new Error("As senhas não conferem");
       const appearance = editor.get();
       const d = await api.post("/directors", { name: f.name, title: f.title || "Diretor", slot, password: f.password,
         color: appearance.top_color, appearance });
-      const r = await api.post("/auth/login", { director_id: d.id, password: f.password });
-      session.start(d.id, r.token);
-      await ctx.loadRefs();
-      toast(`Bem-vindo, ${esc(d.name)}!`, "xp");
-      ctx.go("#/room");
+      if (first) {
+        // Primeiro diretor do estúdio: já entra na própria sala.
+        const r = await api.post("/auth/login", { director_id: d.id, password: f.password });
+        session.start(d.id, r.token);
+        await ctx.loadRefs();
+        toast(`Bem-vindo, ${esc(d.name)}!`, "xp");
+        ctx.go("#/room");
+      } else {
+        await ctx.loadRefs();
+        toast(`${esc(d.name)} contratado(a)! Sala ${d.slot}.`, "xp");
+      }
       return true;
     } }],
   });

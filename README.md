@@ -5,7 +5,8 @@ O foco é produtividade e gestão. A única coisa "de jogo" é **XP e Level**: c
 tarefas e etapas de produção dá XP, e o level mostra o volume de entregas.
 
 - **Escritório** como tela inicial: vista de cima com as salas dos diretores (trancadas por senha) e os times trabalhando no salão.
-- **Até 3 diretores**, cada um com **personagem customizável** (corpo, pele, cabelo e cor, olhos e cor, boca, barba, roupa superior/inferior e cores, calçado, acessório) e **Sala do Diretor**.
+- **Diretores sem limite (botão "Contratar diretor")**, cada um com **personagem customizável** (corpo, pele, cabelo e cor, olhos e cor, boca, barba, roupa superior/inferior e cores, calçado, acessório) e **Sala do Diretor**.
+- **Enterprise (CRM comercial)**: ícone ao lado de Escritório/Sair abre um ambiente à parte com empresas Target, contatos e organograma do cliente.
 - **Permissões**: todos veem tudo; só o diretor responsável pelo time (ou quem ele atribuiu a um item/tarefa) edita.
 - Funciona por **toque** no celular/tablet (botões grandes, modais em folha, mover cards sem arrastar).
 - **Canais = times/departamentos**: cada canal é um departamento completo que opera em **várias plataformas** (YouTube, TikTok, Instagram...). A ficha do time mostra num único painel, separado por plataforma, a produção, as tarefas, os KPIs e os avisos, além dos agentes ligados ao time.
