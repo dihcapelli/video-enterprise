@@ -71,12 +71,12 @@ def delete_agent(agent_id: int, db: DB, me: Me):
 
 @router.post("/agents/{agent_id}/duplicate", status_code=201)
 def duplicate_agent(agent_id: int, db: DB, me: Me):
-    """Qualquer diretor pode copiar um agente; a cópia é dele (sem o time, se não for o responsável)."""
+    """Qualquer diretor pode copiar um agente; a cópia é dele (sem o time, se não puder editar o time)."""
     copy = agents_svc.duplicate(db, agent_id, me)
     a = agents_svc.get(db, copy["id"])
     a.director_id = me
-    resp = perm.ChannelRepo(db).get(a.channel_id) if a.channel_id else None
-    if resp and not perm.channel_ok(me, resp.director_id):
+    ch = perm.ChannelRepo(db).get(a.channel_id) if a.channel_id else None
+    if ch and not perm.access_of(db, ch).ok(me):
         a.channel_id, a.platform_id = None, None
     db.commit()
     return perm.mark_agents(db, me, [agents_svc.to_out(db, a)])[0]

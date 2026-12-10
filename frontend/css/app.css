@@ -507,3 +507,28 @@ b.g { color: var(--green); } b.b { color: var(--blue); } b.r { color: var(--red)
   .av-stage { width: 72px; height: 108px; }
   .av-opts { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
 }
+
+/* ---------- collab ---------- */
+.badge.collab { background: #12a594; color: #000; }
+.dchip { display: inline-flex; align-items: center; gap: 4px; font-size: 17px; background: var(--bg-2); border: 2px solid #000;
+  box-shadow: inset 0 0 0 2px var(--line); padding: 1px 6px 1px 2px; white-space: nowrap; }
+.dchip-av { display: inline-block; width: 14px; height: 21px; flex: none; }
+.dchip-av.lg { width: 28px; height: 42px; }
+.dchip-av svg { width: 100%; height: 100%; display: block; }
+.collab-box { background: var(--bg-2); border: 2px dashed #12a594; padding: 6px 8px; }
+.collab-row { align-items: center; }
+.collab-pick { display: grid; gap: 8px; }
+.collab-opt { display: flex; align-items: center; gap: 10px; padding: 8px; margin: 0; background: var(--bg-2); border: 3px solid #000;
+  box-shadow: inset 0 0 0 2px var(--line); font-family: var(--font-body); font-size: 19px; color: var(--ink); text-transform: none; }
+.collab-opt input { width: 24px; height: 24px; flex: none; }
+.collab-opt span:last-child { display: flex; flex-direction: column; }
+.collab-opt b { font-family: var(--font-pixel); font-size: 9px; font-weight: normal; }
+.collab-opt:has(input:checked) { box-shadow: inset 0 0 0 3px #12a594; }
+.collab-txt { color: #56f0e0; }
+
+/* ---------- datas DD/MM/AAAA ---------- */
+.date-br { position: relative; display: inline-flex; align-items: stretch; gap: 4px; width: 100%; vertical-align: middle; }
+.date-br .date-text { flex: 1; min-width: 7.5em; }
+.date-br .date-text.bad { box-shadow: inset 0 0 0 2px var(--red); }
+.date-br .date-pick { flex: none; font-size: 14px; padding: 4px 8px; }
+.date-br .date-native { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }

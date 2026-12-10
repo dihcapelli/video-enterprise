@@ -32,6 +32,8 @@ def create_channel(body: s.ChannelIn, db: DB, me: Me):
     data = body.model_dump()
     if not data.get("director_id"):
         data["director_id"] = me  # quem cria é o responsável, salvo indicação
+    if data.get("collaborators") and data["director_id"] != me:
+        raise perm.Forbidden("Só o responsável pelo time escolhe os collabs.")
     return perm.mark_channels(db, me, [channels_svc.create(db, data)])[0]
 
 
@@ -42,14 +44,31 @@ def get_channel(channel_id: int, db: DB, me: Me):
 
 @router.patch("/channels/{channel_id}", response_model=s.ChannelOut, tags=["canais"])
 def update_channel(channel_id: int, body: s.ChannelPatch, db: DB, me: Me):
-    perm.require_channel(db, me, channel_id)
+    ch = perm.require_channel(db, me, channel_id)
+    if "director_id" in body.model_fields_set and body.director_id != ch.director_id:
+        perm.require_channel_owner(db, me, channel_id)  # passar a responsabilidade: só o responsável
     return perm.mark_channels(db, me, [channels_svc.update(db, channel_id, body.model_dump(), body.model_fields_set)])[0]
 
 
 @router.delete("/channels/{channel_id}", status_code=204, tags=["canais"])
 def delete_channel(channel_id: int, db: DB, me: Me):
-    perm.require_channel(db, me, channel_id)
+    perm.require_channel_owner(db, me, channel_id)
     channels_svc.delete(db, channel_id)
+
+
+@router.put("/channels/{channel_id}/collaborators", response_model=s.ChannelOut, tags=["canais"])
+def set_collaborators(channel_id: int, body: s.CollaboratorsIn, db: DB, me: Me):
+    """Collab: o responsável escolhe quais diretores editam o time junto com ele."""
+    perm.require_channel_owner(db, me, channel_id)
+    return perm.mark_channels(db, me, [channels_svc.set_collaborators(db, channel_id, body.director_ids)])[0]
+
+
+@router.delete("/channels/{channel_id}/collaborators/{director_id}", response_model=s.ChannelOut, tags=["canais"])
+def remove_collaborator(channel_id: int, director_id: int, db: DB, me: Me):
+    """O responsável tira alguém da collab; o próprio collab pode sair."""
+    if director_id != me:
+        perm.require_channel_owner(db, me, channel_id)
+    return perm.mark_channels(db, me, [channels_svc.remove_collaborator(db, channel_id, director_id)])[0]
 
 
 @router.put("/channels/{channel_id}/pipeline", response_model=s.ChannelOut, tags=["canais"])

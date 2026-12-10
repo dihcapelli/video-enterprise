@@ -132,7 +132,8 @@ function podHtml(t) {
   const filled = t.status === "active" ? Math.min(seats, Math.max(1, Math.ceil(busy / 2))) : t.status === "paused" ? 0 : 1;
   const lvl = t.worst_alert || (busy ? "ok" : "idle");
   return `<button type="button" class="pod st-${esc(t.status)} lvl-${esc(lvl)}" data-team="${t.id}" aria-label="Time ${esc(t.name)}">
-    <span class="pod-sign"><b>${esc(t.name)}</b><small>${t.responsible ? "Resp.: " + esc(t.responsible) : "sem responsável"}</small></span>
+    <span class="pod-sign"><b>${esc(t.name)}</b><small>${t.responsible ? "Resp.: " + esc(t.responsible) : "sem responsável"}</small>
+      ${t.collaborators?.length ? `<small class="collab-txt">🤝 collab: ${t.collaborators.map(esc).join(", ")}</small>` : ""}</span>
     <span class="desks">${Array.from({ length: seats }, (_, i) => `<span class="desk ${i < filled ? "on" : ""}">
         ${i < filled ? `<span class="npc" style="animation-delay:-${(i * 0.37 + t.id * 0.11) % 1}s">${avatarSvg(npcAppearance(t.id * 7 + i))}</span>` : `<span class="chair"></span>`}
         <span class="pc ${i < filled ? "on" : ""}"></span></span>`).join("")}</span>
@@ -232,7 +233,7 @@ function teamPeek(t) {
   modal({
     title: t.name,
     body: `<div class="row" style="gap:6px;margin-bottom:8px">${t.platforms.map((p) => pfChip({ platform: p })).join("")}</div>
-      <p>${t.responsible ? `Responsável: <b>${esc(t.responsible)}</b>` : "Sem diretor responsável."}</p>
+      <p>${t.responsible ? `Responsável: <b>${esc(t.responsible)}</b>` : "Sem diretor responsável."}${t.collaborators?.length ? `<br>Collab: ${t.collaborators.map(esc).join(", ")}` : ""}</p>
       <p>${t.active_items} em produção · ${t.tasks_open} tarefas abertas · ${t.done_items} publicados${t.alerts ? ` · ${t.alerts} aviso(s)` : ""}</p>
       <p class="dim" style="font-size:17px">Entre na sua sala (toque nela, no topo do escritório) para ver os detalhes do time.</p>`,
     actions: [{ label: "OK", cls: "primary", value: true }],

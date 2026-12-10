@@ -43,6 +43,7 @@ from ..repositories import (
     TaskRepo,
 )
 from .errors import Conflict, DomainError, Invalid, NotFound
+from .fmt import br_date
 
 SCRIPTS_DIR = ROOT_DIR / "agents" / "scripts"
 MAX_OUTPUT = 20000
@@ -384,7 +385,7 @@ def build_context(session: Session, agent: Agent, input_text: str, director_id: 
     items = production_svc.list_items(session, channel_id=ch.id if ch else None)
     if pl:
         items = [i for i in items if i["platform_id"] == pl.id]
-    ctx["itens"] = "\n".join(f"- {i['title']} (prazo {i['due_date'] or '—'})" for i in items[:30]) or "(nenhum)"
+    ctx["itens"] = "\n".join(f"- {i['title']} (prazo {br_date(i['due_date'])})" for i in items[:30]) or "(nenhum)"
     tasks = tasks_svc.list_tasks(session, channel_id=ch.id if ch else None, status="open")
     if pl:
         tasks = [t for t in tasks if t["platform_id"] == pl.id]
@@ -397,7 +398,7 @@ def build_context(session: Session, agent: Agent, input_text: str, director_id: 
     snaps = SnapshotRepo(session).list(Snapshot.scope_key == key, order_by=Snapshot.date.desc())
     if snaps:
         s = kpis_svc.to_out(session, snaps[0])
-        ctx["kpis"] = f"{s['date']}: " + ", ".join(f"{k}={v}" for k, v in s["values"].items())
+        ctx["kpis"] = f"{br_date(s['date'])}: " + ", ".join(f"{k}={v}" for k, v in s["values"].items())
     else:
         ctx["kpis"] = "(sem Foto do Dia registrada)"
     return ctx
@@ -477,7 +478,7 @@ def _run_builtin(session, a, cfg, ctx) -> str:
         for s in ov["latest_snapshots"]:
             vals = ", ".join(f"{k}={v:g}" + (f" ({s['deltas'][k]:+g})" if k in s["deltas"] else "")
                              for k, v in s["values"].items())
-            lines.append(f"- {s['scope_label']} [{s['date']}]: {vals}")
+            lines.append(f"- {s['scope_label']} [{br_date(s['date'])}]: {vals}")
         if not ov["latest_snapshots"]:
             lines.append("- (nenhuma registrada)")
         return "\n".join(lines)

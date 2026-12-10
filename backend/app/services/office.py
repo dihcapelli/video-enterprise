@@ -29,6 +29,7 @@ def overview(session: Session) -> dict:
         teams.append({
             "id": c["id"], "name": c["name"], "status": c["status"], "priority": c["priority"],
             "responsible_id": c["director_id"], "responsible": names.get(c["director_id"]),
+            "collaborators": [names[i] for i in c["collaborators"] if i in names],
             "platforms": [p["platform"] for p in c["platforms"]],
             "active_items": c["active_items"], "done_items": c["done_items"],
             "tasks_open": sum(1 for t in open_tasks if t.channel_id == c["id"]),

@@ -7,6 +7,8 @@ tarefas e etapas de produção dá XP, e o level mostra o volume de entregas.
 - **Escritório** como tela inicial: vista de cima com as salas dos diretores (trancadas por senha) e os times trabalhando no salão.
 - **Até 3 diretores**, cada um com **personagem customizável** (corpo, pele, cabelo e cor, olhos e cor, boca, barba, roupa superior/inferior e cores, calçado, acessório) e **Sala do Diretor**.
 - **Permissões**: todos veem tudo; só o diretor responsável pelo time (ou quem ele atribuiu a um item/tarefa) edita.
+- **Collab**: o responsável convida outros diretores para editar o time junto (itens, tarefas, plataformas, pipeline, KPIs, agentes). Só o responsável exclui o time, passa a responsabilidade e muda a lista; o collab pode sair quando quiser.
+- Datas e horas no padrão brasileiro: **DD/MM/AAAA** e **HH:mm** (24h), inclusive nos campos de data dos formulários.
 - Funciona por **toque** no celular/tablet (botões grandes, modais em folha, mover cards sem arrastar).
 - **Canais = times/departamentos**: cada canal é um departamento completo que opera em **várias plataformas** (YouTube, TikTok, Instagram...). A ficha do time mostra num único painel, separado por plataforma, a produção, as tarefas, os KPIs e os avisos, além dos agentes ligados ao time.
 - **TI & IA › Orquestrador**: motor LLM híbrido (**Ollama local** ou **API compatível com OpenAI**), arquiteto que transforma uma demanda escrita num agente estruturado, e executor com loop de passos, ferramentas de um catálogo fechado e log de cada etapa.

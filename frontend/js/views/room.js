@@ -2,7 +2,7 @@
 import { api } from "../api.js";
 import { directorSvg } from "../avatar.js";
 import { characterModal } from "./office.js";
-import { esc, fmtDate, levelBar, prioBadge, toastErr } from "../ui.js";
+import { esc, fmtDate, fmtDateTime, levelBar, prioBadge, toastErr } from "../ui.js";
 import { advanceItem, alertsList, bindTasks, itemAlertsHtml, newTask, taskRow } from "./shared.js";
 
 export async function render(el, _p, ctx) {
@@ -61,7 +61,7 @@ export async function render(el, _p, ctx) {
           <h2>HISTÓRICO DE XP</h2>
           ${r.xp_history.length ? `<ul class="list">${r.xp_history.map((x) => `<li>
             <span class="pixel ${x.amount >= 0 ? "up" : "down"}">${x.amount >= 0 ? "+" : ""}${x.amount}</span>
-            <div class="grow"><div class="title">${esc(x.description)}</div><small>${fmtDate(x.created_at)}</small></div></li>`).join("")}</ul>`
+            <div class="grow"><div class="title">${esc(x.description)}</div><small>${fmtDateTime(x.created_at)}</small></div></li>`).join("")}</ul>`
             : `<p class="empty">Conclua tarefas e etapas para ganhar XP.</p>`}
         </section>
       </div>`;

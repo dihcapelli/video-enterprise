@@ -104,6 +104,16 @@ class Channel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
+class ChannelCollaborator(Base):
+    """Collab: diretor convidado pelo responsável para editar o time junto com ele."""
+
+    __tablename__ = "channel_collaborators"
+
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), primary_key=True)
+    director_id: Mapped[int] = mapped_column(ForeignKey("directors.id", ondelete="CASCADE"), primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
 class ChannelPlatform(Base):
     """Presença de um time/canal numa plataforma (o canal é um departamento multiplataforma)."""
 

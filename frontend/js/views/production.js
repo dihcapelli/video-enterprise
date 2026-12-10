@@ -1,6 +1,6 @@
 // Dimensão de Produção: quadro kanban por canal/perfil sobre o pipeline efetivo.
 import { api } from "../api.js";
-import { LABELS, alertDot, confirmBox, esc, fmtDate, formModal, modal, pfChip, prioBadge, statusBadge, toastErr } from "../ui.js";
+import { LABELS, alertDot, confirmBox, esc, fmtDate, fmtDateTime, formModal, modal, pfChip, prioBadge, statusBadge, toastErr } from "../ui.js";
 import { advanceItem, alertsList, directorOptions, itemAlertsHtml, lockBadge, toggleBlock, worstLevel } from "./shared.js";
 
 function itemForm(ctx, it = {}, platforms = []) {
@@ -67,7 +67,7 @@ export async function render(el, params, ctx) {
     el.innerHTML = `
       <div class="page-head">
         <h1>PRODUÇÃO</h1>
-        <div class="row"><a class="btn ghost" href="#/pipelines">Pipelines</a>${ch.can_edit === false ? lockBadge(`Só o responsável pelo time edita. Você vê tudo.`) : `<button class="btn primary" data-new>+ Novo item</button>`}</div>
+        <div class="row"><a class="btn ghost" href="#/pipelines">Pipelines</a>${ch.can_edit === false ? lockBadge(`Só o responsável pelo time e os collabs editam. Você vê tudo.`) : `<button class="btn primary" data-new>+ Novo item</button>`}</div>
       </div>
       <nav class="channel-tabs" aria-label="Canais">
         ${channels.map((c) => `<a class="btn sm ${c.id === channelId ? "active" : ""}" href="#/production/${c.id}">
@@ -105,7 +105,7 @@ export async function render(el, params, ctx) {
         <section class="panel"><h2>AVISOS DE PRODUÇÃO (TODOS OS CANAIS)</h2>${alertsList(prodAlerts)}</section>
         <section class="panel"><h2>CONCLUÍDOS RECENTES</h2>
           ${b.done.length ? `<ul class="list">${b.done.slice().reverse().map((it) => `<li><span class="up pixel">✓</span>
-            <div class="grow"><div class="title">${esc(it.title)}</div><small>${fmtDate(it.completed_at)}</small></div>
+            <div class="grow"><div class="title">${esc(it.title)}</div><small>${fmtDateTime(it.completed_at)}</small></div>
             ${it.can_edit === false ? "" : `<button class="btn sm" data-back="${it.id}" title="Reabrir">↺</button>`}</li>`).join("")}</ul>`
             : `<p class="empty">Nada publicado ainda neste canal.</p>`}
         </section>

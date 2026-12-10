@@ -1,6 +1,6 @@
 // Bootstrap da SPA: roteador por hash, HUD do diretor logado e cache de referência.
 import { api, session } from "./api.js";
-import { $, $$, esc, hydrateIcons, levelBar, toast, toastErr } from "./ui.js";
+import { $, $$, enhanceDates, esc, hydrateIcons, levelBar, toast, toastErr } from "./ui.js";
 import { directorSvg } from "./avatar.js";
 
 const VIEWS = {
@@ -88,7 +88,7 @@ async function boot() {
   hydrateIcons(document);
   // Ícones pixelados em conteúdo re-renderizado dinamicamente.
   new MutationObserver((muts) => {
-    if (muts.some((m) => m.addedNodes.length)) hydrateIcons(document.body);
+    if (muts.some((m) => m.addedNodes.length)) { hydrateIcons(document.body); enhanceDates(document.body); }
   }).observe(document.body, { childList: true, subtree: true });
   try {
     await ctx.loadRefs();
