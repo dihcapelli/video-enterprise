@@ -5,6 +5,7 @@ from fastapi import APIRouter
 
 from .. import schemas as s
 from ..services import agents as agents_svc
+from ..services import events as ev
 from ..services import permissions as perm
 from .deps import DB, Me
 
@@ -31,14 +32,20 @@ def create_agent(body: s.AgentIn, db: DB, me: Me):
     data = body.model_dump()
     perm.require_channel(db, me, data.get("channel_id") or perm.channel_of_platform(db, data.get("platform_id")))
     data["director_id"] = me
-    return perm.mark_agents(db, me, [agents_svc.create(db, data, me)])[0]
+    out = agents_svc.create(db, data, me)
+    if out.get("channel_id"):
+        ev.channel(db, "agent_created", out["channel_id"], me, f'criou o agente "{out["name"]}" no time')
+    return perm.mark_agents(db, me, [out])[0]
 
 
 @router.post("/agents/from-template", status_code=201)
 def create_from_template(body: s.FromTemplateIn, db: DB, me: Me):
     perm.require_channel(db, me, body.channel_id or perm.channel_of_platform(db, body.platform_id))
     over = {**body.model_dump(exclude={"template"}), "director_id": me}
-    return perm.mark_agents(db, me, [agents_svc.create_from_template(db, body.template, me, over)])[0]
+    out = agents_svc.create_from_template(db, body.template, me, over)
+    if out.get("channel_id"):
+        ev.channel(db, "agent_created", out["channel_id"], me, f'criou o agente "{out["name"]}" no time')
+    return perm.mark_agents(db, me, [out])[0]
 
 
 @router.get("/agents/runs")
@@ -71,12 +78,12 @@ def delete_agent(agent_id: int, db: DB, me: Me):
 
 @router.post("/agents/{agent_id}/duplicate", status_code=201)
 def duplicate_agent(agent_id: int, db: DB, me: Me):
-    """Qualquer diretor pode copiar um agente; a cópia é dele (sem o time, se não for o responsável)."""
+    """Qualquer diretor pode copiar um agente; a cópia é dele (sem o time, se não puder editar o time)."""
     copy = agents_svc.duplicate(db, agent_id, me)
     a = agents_svc.get(db, copy["id"])
     a.director_id = me
-    resp = perm.ChannelRepo(db).get(a.channel_id) if a.channel_id else None
-    if resp and not perm.channel_ok(me, resp.director_id):
+    ch = perm.ChannelRepo(db).get(a.channel_id) if a.channel_id else None
+    if ch and not perm.access_of(db, ch).ok(me):
         a.channel_id, a.platform_id = None, None
     db.commit()
     return perm.mark_agents(db, me, [agents_svc.to_out(db, a)])[0]

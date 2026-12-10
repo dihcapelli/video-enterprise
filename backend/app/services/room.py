@@ -10,6 +10,8 @@ from . import production as production_svc
 from . import tasks as tasks_svc
 
 MODULES = [
+    {"key": "mail", "label": "Correio", "icon": "mail", "route": "#/mail",
+     "desc": "Avisos dos seus times, atribuições e gerais"},
     {"key": "production", "label": "Produção", "icon": "film", "route": "#/production",
      "desc": "Pipelines e quadros dos canais/perfis"},
     {"key": "channels", "label": "Canais", "icon": "tv", "route": "#/channels",
@@ -41,6 +43,6 @@ def room(session: Session, director_id: int) -> dict:
         "alert_counts": {lvl: sum(1 for a in alerts if a["level"] == lvl) for lvl in ("critical", "warning", "info")},
         "my_tasks": tasks_svc.list_tasks(session, director_id=director_id, status="open")[:15],
         "my_items": production_svc.list_items(session, director_id=director_id)[:15],
-        "my_channels": channels_svc.list_channels(session, director_id=director_id),
+        "my_channels": channels_svc.list_channels(session, member_id=director_id),
         "xp_history": directors_svc.xp_history(session, director_id, 8),
     }

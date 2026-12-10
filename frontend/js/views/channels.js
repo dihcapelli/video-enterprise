@@ -5,7 +5,7 @@ import {
   LABELS, alertDot, confirmBox, esc, fmtDate, fmtMetric, fmtMoney, formModal, pfChip, pfColor,
   prioBadge, statusBadge, tagList, toast, toastErr,
 } from "../ui.js";
-import { advanceItem, alertsList, bindTasks, directorOptions, itemAlertsHtml, lockBadge, newTask, taskRow } from "./shared.js";
+import { advanceItem, alertsList, bindTasks, collabModal, directorChips, directorOptions, itemAlertsHtml, lockBadge, newTask, taskRow } from "./shared.js";
 
 const PLATFORM_OPTS = Object.entries(LABELS.platform);
 
@@ -15,8 +15,8 @@ function channelForm(ctx, c = {}, facets = {}, pipelines = []) {
     { name: "niche", label: "Nicho", value: c.niche, list: facets.niches || [], emptyAs: "" },
     { name: "status", label: "Status", type: "select", value: c.status || "active", options: Object.entries(LABELS.status) },
     { name: "priority", label: "Prioridade", type: "select", value: c.priority || "medium", options: Object.entries(LABELS.priority) },
-    { name: "director_id", label: "Diretor responsável", type: "select", numeric: true, value: c.director_id ?? ctx.me?.id ?? "",
-      options: directorOptions(ctx) },
+    ...(c.id && c.can_manage === false ? [] : [{ name: "director_id", label: "Diretor responsável", type: "select", numeric: true,
+      value: c.director_id ?? ctx.me?.id ?? "", options: directorOptions(ctx) }]),
     { name: "tags", label: "Tags (separadas por vírgula)", value: (c.tags || []).join(", "), emptyAs: "" },
     { name: "notes", label: "Observações", type: "textarea", value: c.notes, emptyAs: "" },
   ];
@@ -39,13 +39,18 @@ const platformForm = (p = {}) => [
 async function createTeam(ctx, facets, pipelines) {
   const fields = channelForm(ctx, {}, facets, pipelines);
   const pfBoxes = PLATFORM_OPTS.map(([k, l]) => ({ name: `pf_${k}`, label: l, type: "checkbox", value: k === "youtube" }));
+  const others = ctx.directors.filter((x) => x.id !== ctx.me?.id);
+  const collabBoxes = others.map((x) => ({ name: `co_${x.id}`, label: `🤝 Collab com ${x.name}`, type: "checkbox", value: false }));
   return formModal({
-    title: "Novo canal / time", fields: [...fields, ...pfBoxes], submitLabel: "Criar",
+    title: "Novo canal / time", fields: [...fields, ...pfBoxes, ...collabBoxes], submitLabel: "Criar",
     onSubmit: (d) => {
       const platforms = PLATFORM_OPTS.filter(([k]) => d[`pf_${k}`]).map(([k]) => ({ platform: k }));
       if (!platforms.length) throw new Error("Marque ao menos uma plataforma");
-      const body = Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith("pf_")));
-      return api.post("/channels", { ...body, platforms });
+      const collaborators = others.filter((x) => d[`co_${x.id}`]).map((x) => x.id);
+      const body = Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith("pf_") && !k.startsWith("co_")));
+      if (collaborators.length && body.director_id && body.director_id !== ctx.me?.id)
+        throw new Error("Collab só pode ser escolhida pelo responsável. Crie como responsável ou convide depois.");
+      return api.post("/channels", { ...body, platforms, collaborators: collaborators.filter((id) => id !== body.director_id) });
     },
   });
 }
@@ -84,7 +89,8 @@ export async function render(el, params, ctx) {
           ${statusBadge(c.status)}</div>
         <div class="meta">${prioBadge(c.priority)} ${c.niche ? `<span class="tag">${esc(c.niche)}</span>` : ""} ${tagList(c.tags)}</div>
         <div class="meta">${c.platforms.map((p) => pfChip(p, p.active_items)).join(" ") || '<small class="dim">sem plataformas</small>'}</div>
-        <small>${c.can_edit === false ? lockBadge() + " " : ""}Resp.: ${c.director_id ? esc(ctx.directorName(c.director_id)) : "—"} · Pipeline: ${esc(c.effective_pipeline_name)}${c.uses_custom_pipeline ? " ★" : ""}</small>
+        ${c.collaborators?.length ? `<div class="meta collab-row"><span class="badge collab">🤝 COLLAB</span>${directorChips(ctx, c.collaborators)}</div>` : ""}
+        <small>${c.can_edit === false ? lockBadge() + " " : c.is_collab ? `<span class="badge collab">você é collab</span> ` : ""}Resp.: ${c.director_id ? esc(ctx.directorName(c.director_id)) : "—"} · Pipeline: ${esc(c.effective_pipeline_name)}${c.uses_custom_pipeline ? " ★" : ""}</small>
         <small>${c.active_items} em produção · ${c.done_items} concluídos · ${c.alerts} aviso(s)</small>
         <div class="row"><a class="btn sm primary" href="#/channels/${c.id}">Abrir time</a><a class="btn sm" href="#/production/${c.id}">Quadro</a></div>
       </article>`).join("") : `<div class="panel"><p class="empty">Nenhum canal encontrado com esses filtros.</p></div>`;
@@ -181,10 +187,18 @@ async function renderDept(el, id, ctx) {
           </div>
           <div class="stack" style="min-width:200px">
             <small>Responsável: <b>${c.director_id ? esc(ctx.directorName(c.director_id)) : "—"}</b></small>
-            ${canEdit ? "" : `<div>${lockBadge()} <small class="dim">Você vê tudo; só ${esc(ctx.directorName(c.director_id))} edita.</small></div>`}
+            <div class="collab-box">
+              <div class="row" style="gap:6px"><span class="badge collab">🤝 COLLAB</span>
+                ${c.collaborators.length ? directorChips(ctx, c.collaborators) : `<small class="dim">ninguém ainda</small>`}</div>
+              <div class="row" style="gap:6px;margin-top:6px">
+                ${c.can_manage ? `<button class="btn sm" data-collab>${c.collaborators.length ? "Gerenciar collab" : "+ Convidar para collab"}</button>` : ""}
+                ${c.is_collab ? `<button class="btn sm ghost" data-leave-collab>Sair da collab</button>` : ""}
+              </div>
+            </div>
+            ${canEdit ? "" : `<div>${lockBadge()} <small class="dim">Você vê tudo; só ${esc(ctx.directorName(c.director_id))}${c.collaborators.length ? " e os collabs" : ""} editam.</small></div>`}
             <small>Pipeline: <a href="#/pipelines/${eff.id}">${esc(eff.name)}</a> ${c.uses_custom_pipeline ? "(específico)" : "(padrão)"}</small>
             <div class="row"><a class="btn sm primary" href="#/production/${c.id}">Quadro</a>
-              ${canEdit ? `<button class="btn sm" data-edit>Editar</button><button class="btn sm danger" data-del>Excluir</button>` : ""}</div>
+              ${canEdit ? `<button class="btn sm" data-edit>Editar</button>` : ""}${c.can_manage ? `<button class="btn sm danger" data-del>Excluir</button>` : ""}</div>
           </div>
         </div>
 
@@ -243,6 +257,12 @@ async function renderDept(el, id, ctx) {
       } else if (t.closest("[data-del]")) {
         if (await confirmBox(`Excluir "${c.name}", suas plataformas e todos os itens de produção?`, "Excluir")) {
           await api.del(`/channels/${id}`); ctx.go("#/channels");
+        }
+      } else if (t.closest("[data-collab]")) {
+        if (await collabModal(ctx, c)) { toast("Collab atualizada!", "xp"); load(); }
+      } else if (t.closest("[data-leave-collab]")) {
+        if (await confirmBox(`Sair da collab de "${c.name}"? Você continua vendo tudo, mas deixa de editar.`, "Sair")) {
+          await api.del(`/channels/${id}/collaborators/${ctx.me.id}`); load();
         }
       } else if (t.closest("[data-add-pf]")) {
         if (await formModal({ title: `Nova plataforma — ${c.name}`, fields: platformForm(), submitLabel: "Adicionar",

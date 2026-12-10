@@ -104,6 +104,16 @@ class Channel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
+class ChannelCollaborator(Base):
+    """Collab: diretor convidado pelo responsável para editar o time junto com ele."""
+
+    __tablename__ = "channel_collaborators"
+
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), primary_key=True)
+    director_id: Mapped[int] = mapped_column(ForeignKey("directors.id", ondelete="CASCADE"), primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
 class ChannelPlatform(Base):
     """Presença de um time/canal numa plataforma (o canal é um departamento multiplataforma)."""
 
@@ -320,49 +330,32 @@ class AgentRun(Base):
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
-# ---------------------------------------------------------------- Enterprise (CRM comercial)
-class CrmCompany(Base):
-    """Empresa do CRM comercial: Target (alvo), prospect, cliente ou inativa."""
+class Notification(Base):
+    """Aviso no correio de um diretor (quadro de avisos). Um registro por destinatário."""
 
-    __tablename__ = "crm_companies"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(120), index=True)
-    segment: Mapped[str] = mapped_column(String(60), default="")
-    size: Mapped[str] = mapped_column(String(10), default="")  # ""|micro|small|medium|large
-    city: Mapped[str] = mapped_column(String(60), default="")
-    state: Mapped[str] = mapped_column(String(2), default="")
-    website: Mapped[str] = mapped_column(String(200), default="")
-    status: Mapped[str] = mapped_column(String(10), default="target")  # target|prospect|client|inactive
-    priority: Mapped[str] = mapped_column(String(1), default="B")  # A|B|C
-    source: Mapped[str] = mapped_column(String(80), default="")  # de onde veio o contato
-    tags: Mapped[str] = mapped_column(String(200), default="")
-    notes: Mapped[str] = mapped_column(Text, default="")
-    director_id: Mapped[int | None] = mapped_column(
-        ForeignKey("directors.id", ondelete="SET NULL"), nullable=True, index=True
-    )  # responsável comercial
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
-
-
-class CrmContact(Base):
-    """Pessoa de uma empresa. `reports_to_id` aponta para o chefe e forma o organograma."""
-
-    __tablename__ = "crm_contacts"
+    __tablename__ = "notifications"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    company_id: Mapped[int] = mapped_column(ForeignKey("crm_companies.id", ondelete="CASCADE"), index=True)
-    name: Mapped[str] = mapped_column(String(120))
-    job_title: Mapped[str] = mapped_column(String(100), default="")
-    department: Mapped[str] = mapped_column(String(80), default="")
-    email: Mapped[str] = mapped_column(String(150), default="")
-    phone: Mapped[str] = mapped_column(String(40), default="")
-    linkedin: Mapped[str] = mapped_column(String(200), default="")
-    role_in_deal: Mapped[str] = mapped_column(String(15), default="")  # ""|decisor|influenciador|usuario|bloqueador
-    relationship: Mapped[str] = mapped_column(String(10), default="frio")  # frio|morno|quente
-    reports_to_id: Mapped[int | None] = mapped_column(
-        ForeignKey("crm_contacts.id", ondelete="SET NULL"), nullable=True
-    )
-    last_contact_at: Mapped[date | None] = mapped_column(Date, nullable=True)
-    notes: Mapped[str] = mapped_column(Text, default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    director_id: Mapped[int] = mapped_column(ForeignKey("directors.id", ondelete="CASCADE"), index=True)
+    type: Mapped[str] = mapped_column(String(40), index=True)
+    category: Mapped[str] = mapped_column(String(20), default="geral")  # times | voce | geral
+    title: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text, default="")
+    link: Mapped[str] = mapped_column(String(200), default="")
+    channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"), nullable=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("directors.id", ondelete="SET NULL"), nullable=True)
+    ref: Mapped[str] = mapped_column(String(80), default="")  # ex.: item:12 (agrupa avisos repetidos)
+    count: Mapped[int] = mapped_column(Integer, default=1)  # quantas vezes se repetiu (agrupado)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class NotificationPref(Base):
+    """Liga/desliga um tipo de aviso para um diretor (base para parametrizar os gatilhos)."""
+
+    __tablename__ = "notification_prefs"
+
+    director_id: Mapped[int] = mapped_column(ForeignKey("directors.id", ondelete="CASCADE"), primary_key=True)
+    type: Mapped[str] = mapped_column(String(40), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+

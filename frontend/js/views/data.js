@@ -83,7 +83,7 @@ export async function render(el, _params, ctx) {
       <div id="metrics"></div>
     </section>`;
 
-  barChart(el.querySelector("#thr"), overview.throughput.map((w) => fmtDate(w.week).slice(0, 5)), [
+  barChart(el.querySelector("#thr"), overview.throughput.map((w) => fmtDate(w.week)), [
     { name: "Itens", color: "#56f0a6", values: overview.throughput.map((w) => w.items) },
     { name: "Tarefas", color: "#5fa8ff", values: overview.throughput.map((w) => w.tasks) },
   ]);
@@ -137,7 +137,7 @@ export async function render(el, _params, ctx) {
   const loadEvolution = async () => {
     const sc = parseScope(evScope.value);
     const data = await api.get("/snapshots/series", { channel_id: sc.channel_id || undefined, platform_id: sc.platform_id || undefined });
-    const labels = data.points.map((p) => fmtDate(p.date).slice(0, 5));
+    const labels = data.points.map((p) => fmtDate(p.date));
     let series;
     if (evMetric.value === "__all") {
       series = data.metrics.map((m, i) => {

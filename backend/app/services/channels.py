@@ -2,8 +2,14 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from ..models import Channel, ChannelPlatform, ProductionItem
-from ..repositories import ChannelRepo, DirectorRepo, ItemRepo, PlatformRepo
+from ..models import Channel, ChannelCollaborator, ChannelPlatform, ProductionItem
+from ..repositories import (
+    ChannelRepo,
+    CollaboratorRepo,
+    DirectorRepo,
+    ItemRepo,
+    PlatformRepo,
+)
 from . import alerts as alerts_svc
 from . import pipelines as pipelines_svc
 from . import platforms as platforms_svc
@@ -14,7 +20,7 @@ def tags_of(c: Channel) -> list[str]:
     return [t for t in c.tags.split(",") if t]
 
 
-def to_out(session: Session, c: Channel, alerts: list[dict] | None = None) -> dict:
+def to_out(session: Session, c: Channel, alerts: list[dict] | None = None, collaborators: list[int] | None = None) -> dict:
     eff = pipelines_svc.effective_for(session, c)
     items = ItemRepo(session).list(ProductionItem.channel_id == c.id)
     if alerts is None:
@@ -34,6 +40,7 @@ def to_out(session: Session, c: Channel, alerts: list[dict] | None = None) -> di
         "tags": tags_of(c),
         "notes": c.notes,
         "director_id": c.director_id,
+        "collaborators": collaborators if collaborators is not None else CollaboratorRepo(session).of_channel(c.id),
         "pipeline_id": c.pipeline_id,
         "effective_pipeline_id": eff.id,
         "effective_pipeline_name": eff.name,
@@ -64,7 +71,10 @@ PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 def list_channels(session: Session, niche: str | None = None, status: str | None = None,
                   director_id: int | None = None, priority: str | None = None,
-                  tag: str | None = None, q: str | None = None, platform: str | None = None) -> list[dict]:
+                  tag: str | None = None, q: str | None = None, platform: str | None = None,
+                  member_id: int | None = None) -> list[dict]:
+    """member_id: times em que o diretor é responsável ou collab."""
+    collabs = CollaboratorRepo(session).by_channel()
     rows = ChannelRepo(session).list(
         Channel.niche == niche if niche else None,
         Channel.status == status if status else None,
@@ -72,6 +82,8 @@ def list_channels(session: Session, niche: str | None = None, status: str | None
         Channel.priority == priority if priority else None,
         order_by=Channel.name,
     )
+    if member_id:
+        rows = [c for c in rows if c.director_id == member_id or member_id in collabs.get(c.id, [])]
     if tag:
         rows = [c for c in rows if tag.lower() in tags_of(c)]
     if platform:
@@ -81,7 +93,7 @@ def list_channels(session: Session, niche: str | None = None, status: str | None
         ql = q.lower()
         rows = [c for c in rows if ql in c.name.lower() or ql in c.niche.lower()]
     all_alerts = alerts_svc.all_alerts(session)
-    out = [to_out(session, c, [a for a in all_alerts if a.get("channel_id") == c.id]) for c in rows]
+    out = [to_out(session, c, [a for a in all_alerts if a.get("channel_id") == c.id], collabs.get(c.id, [])) for c in rows]
     out.sort(key=lambda c: (c["status"] == "archived", PRIORITY_ORDER.get(c["priority"], 9), c["name"].lower()))
     return out
 
@@ -99,6 +111,7 @@ def create(session: Session, data: dict) -> dict:
     _check_director(session, data.get("director_id"))
     pipeline_id = data.pop("pipeline_id", None)
     platforms = data.pop("platforms", None) or []
+    collaborators = data.pop("collaborators", None) or []
     data["tags"] = ",".join(data.get("tags") or [])
     if platforms:
         data["platform"] = platforms[0]["platform"]
@@ -107,6 +120,8 @@ def create(session: Session, data: dict) -> dict:
         platforms_svc.create(session, c.id, pl, commit=False)
     if pipeline_id:
         pipelines_svc.assign(session, c, pipeline_id)
+    if collaborators:
+        _set_collaborators(session, c, collaborators)
     session.commit()
     return to_out(session, c)
 
@@ -122,7 +137,49 @@ def update(session: Session, channel_id: int, data: dict, fields_set: set[str]) 
         if k in changes and changes[k] is None:
             changes.pop(k)
     ChannelRepo(session).update(c, **changes)
+    if changes.get("director_id"):
+        # O novo responsável deixa de ser collab (já edita tudo).
+        repo = CollaboratorRepo(session)
+        link = repo.get((c.id, changes["director_id"]))
+        if link:
+            repo.delete(link)
     session.commit()
+    return to_out(session, c)
+
+
+# ---------------------------------------------------------------- collab
+def _set_collaborators(session: Session, c: Channel, director_ids: list[int]) -> None:
+    wanted = []
+    for did in director_ids:
+        if did == c.director_id or did in wanted:
+            continue
+        if not DirectorRepo(session).get(did):
+            raise Invalid(f"Diretor {did} não existe")
+        wanted.append(did)
+    repo = CollaboratorRepo(session)
+    current = {r.director_id: r for r in repo.list(ChannelCollaborator.channel_id == c.id)}
+    for did, row in current.items():
+        if did not in wanted:
+            repo.delete(row)
+    for did in wanted:
+        if did not in current:
+            repo.create(channel_id=c.id, director_id=did)
+
+
+def set_collaborators(session: Session, channel_id: int, director_ids: list[int]) -> dict:
+    c = get(session, channel_id)
+    _set_collaborators(session, c, director_ids)
+    session.commit()
+    return to_out(session, c)
+
+
+def remove_collaborator(session: Session, channel_id: int, director_id: int) -> dict:
+    c = get(session, channel_id)
+    repo = CollaboratorRepo(session)
+    link = repo.get((channel_id, director_id))
+    if link:
+        repo.delete(link)
+        session.commit()
     return to_out(session, c)
 
 

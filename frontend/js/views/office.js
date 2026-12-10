@@ -1,8 +1,11 @@
 // Tela inicial: vista de cima do escritório funcionando.
 // Em cima, as salas dos diretores (cada uma trancada por senha); embaixo, o salão com os times
 // trabalhando (mesas, figurantes digitando, monitores coloridos pelo estado dos avisos).
+// No meio, o "Correio & Mural": uma caixa de correio por diretor (só o número de não lidos é público)
+// e, para quem está logado, os últimos avisos pregados no mural.
 import { api, session } from "../api.js";
 import { avatarEditor, avatarSvg, defaultAppearance, directorSvg, npcAppearance } from "../avatar.js";
+import { noticeRow, openNotice } from "./mail.js";
 import { esc, fmtDateTime, formHtml, levelBar, modal, pfChip, readForm, toast, toastErr } from "../ui.js";
 
 const ROOM_COLORS = ["#3b82f6", "#e5484d", "#30a46c", "#f2c94c", "#a371f7", "#f08c3a"];
@@ -10,18 +13,24 @@ const roomColor = (slot) => ROOM_COLORS[(slot - 1) % ROOM_COLORS.length];
 const REFRESH_MS = 20000;
 
 export async function render(el, _params, ctx) {
-  let data = await api.get("/office");
-  const draw = () => { el.innerHTML = sceneHtml(data, ctx); };
+  let data, mural = null;
+  const fetchAll = async () => {
+    const logged = session.token && ctx.me;
+    const [o, m] = await Promise.all([api.get("/office"), logged ? api.get("/notifications", { limit: 3 }).catch(() => null) : null]);
+    data = o; mural = m;
+  };
+  await fetchAll();
+  const draw = () => { el.innerHTML = sceneHtml(data, mural, ctx); };
   draw();
 
   // Escritório "vivo": atualiza sozinho enquanto a tela está aberta.
   const timer = setInterval(async () => {
     if (!el.isConnected) return clearInterval(timer);
     if (document.hidden || document.querySelector(".modal-back")) return;
-    try { data = await api.get("/office"); draw(); } catch { /* servidor fora do ar: tenta de novo depois */ }
+    try { await fetchAll(); draw(); } catch { /* servidor fora do ar: tenta de novo depois */ }
   }, REFRESH_MS);
 
-  const reload = async () => { await ctx.loadRefs(); data = await api.get("/office"); draw(); };
+  const reload = async () => { await ctx.loadRefs(); await fetchAll(); draw(); };
 
   el.addEventListener("click", async (e) => {
     const t = e.target;
@@ -38,11 +47,14 @@ export async function render(el, _params, ctx) {
         if (isMine(d)) return ctx.go("#/room");
         return login(ctx, d);
       }
-      if (t.closest("[data-hire]")) {
-        const free = data.rooms.find((r) => !r.director);
-        if (free) { if (await hire(ctx, free.slot)) await reload(); }
-        return;
+      const box = t.closest("[data-mailbox]");
+      if (box) {
+        const d = ctx.directors.find((x) => x.id === Number(box.dataset.mailbox));
+        if (isMine(d)) return ctx.go("#/mail");
+        return d && login(ctx, d, "#/mail");
       }
+      const li = t.closest("[data-notice]");
+      if (li) { await openNotice(li, ctx); return; }
       if (t.closest("[data-edit-me]")) { if (await characterModal(ctx, ctx.me)) await reload(); return; }
       if (t.closest("[data-enter]")) return ctx.go("#/room");
       const team = t.closest("[data-team]");
@@ -59,7 +71,7 @@ export async function render(el, _params, ctx) {
 const isMine = (d) => !!d && session.token && session.directorId === d.id;
 
 // ------------------------------------------------------------------ cena
-function sceneHtml(data, ctx) {
+function sceneHtml(data, mural, ctx) {
   const me = session.token ? ctx.me : null;
   const st = data.stats;
   return `
@@ -72,13 +84,7 @@ function sceneHtml(data, ctx) {
 
       <div class="rooms">${data.rooms.map((r) => roomHtml(r, me)).join("")}</div>
 
-      <div class="hall" aria-hidden="true">
-        <span class="deco plant"></span><span class="deco cooler"></span>
-        <span class="walker" style="--d:19s">${avatarSvg(npcAppearance(97))}</span>
-        <span class="walker rev" style="--d:27s;--delay:-9s">${avatarSvg(npcAppearance(41))}</span>
-        <span class="hall-label">CORREDOR</span>
-        <span class="deco coffee"></span><span class="deco plant"></span>
-      </div>
+      ${hallHtml(data, mural, me)}
 
       <div class="floor">
         <div class="floor-title"><span class="pixel">SALÃO DOS TIMES</span><small class="dim">${data.teams.length} time(s) trabalhando</small></div>
@@ -108,6 +114,36 @@ function sceneHtml(data, ctx) {
             <div class="grow"><div class="title"><b>${esc(a.director)}</b> · ${esc(a.text)}</div><small>${fmtDateTime(a.at)}</small></div></li>`).join("")}</ul>`
           : `<p class="empty">Nada nas últimas 24h. Conclua tarefas e etapas para aparecer aqui.</p>`}
       </section>
+    </div>`;
+}
+
+function hallHtml(data, mural, me) {
+  const boxes = data.rooms.filter((r) => r.director).map((r) => {
+    const d = r.director;
+    const n = data.mailboxes?.[String(d.id)] || 0;
+    const mine = me && me.id === d.id;
+    return `<button type="button" class="mbox ${n ? "has" : ""} ${mine ? "mine" : ""}" data-mailbox="${d.id}" style="--accent:${d.color || ROOM_COLORS[r.slot - 1]}"
+      aria-label="Correio de ${esc(d.name)}: ${n} não lido(s)">
+      <span class="mbox-body"><span class="mbox-slot"></span>${n ? `<span class="mbox-flag"></span>` : ""}</span>
+      <span class="mbox-post"></span>
+      <span class="mbox-name">${esc(d.name)}</span>
+      <span class="mbox-n pixel">${n ? (n > 99 ? "99+" : n) : "—"}</span>
+    </button>`;
+  }).join("");
+  const board = me
+    ? (mural?.items?.length
+      ? `<ul class="list notices mural-list">${mural.items.map((n) => noticeRow(n, { compact: true })).join("")}</ul>
+         <a class="btn sm" href="#/mail">Abrir correio${mural.unread ? ` (${mural.unread})` : ""}</a>`
+      : `<p class="mural-empty">Nada novo no mural. Quando mexerem nos seus times, aparece aqui.</p>`)
+    : `<p class="mural-empty">Entre na sua sala para ler seus avisos.<br><small>Cada caixa mostra quantos avisos o diretor ainda não leu.</small></p>`;
+  return `<div class="hall">
+      <div class="hall-title"><span class="pixel">CORREIO &amp; MURAL</span></div>
+      <div class="mailboxes" aria-label="Caixas de correio">${boxes || `<small class="dim">Sem diretores ainda.</small>`}</div>
+      <div class="mural" aria-label="Mural de avisos">
+        <span class="pin l"></span><span class="pin r"></span>
+        <div class="mural-head pixel">${me ? `MURAL DE ${esc(me.name).toUpperCase()}` : "MURAL"}</div>
+        ${board}
+      </div>
     </div>`;
 }
 
@@ -143,7 +179,8 @@ function podHtml(t) {
   const filled = t.status === "active" ? Math.min(seats, Math.max(1, Math.ceil(busy / 2))) : t.status === "paused" ? 0 : 1;
   const lvl = t.worst_alert || (busy ? "ok" : "idle");
   return `<button type="button" class="pod st-${esc(t.status)} lvl-${esc(lvl)}" data-team="${t.id}" aria-label="Time ${esc(t.name)}">
-    <span class="pod-sign"><b>${esc(t.name)}</b><small>${t.responsible ? "Resp.: " + esc(t.responsible) : "sem responsável"}</small></span>
+    <span class="pod-sign"><b>${esc(t.name)}</b><small>${t.responsible ? "Resp.: " + esc(t.responsible) : "sem responsável"}</small>
+      ${t.collaborators?.length ? `<small class="collab-txt">🤝 collab: ${t.collaborators.map(esc).join(", ")}</small>` : ""}</span>
     <span class="desks">${Array.from({ length: seats }, (_, i) => `<span class="desk ${i < filled ? "on" : ""}">
         ${i < filled ? `<span class="npc" style="animation-delay:-${(i * 0.37 + t.id * 0.11) % 1}s">${avatarSvg(npcAppearance(t.id * 7 + i))}</span>` : `<span class="chair"></span>`}
         <span class="pc ${i < filled ? "on" : ""}"></span></span>`).join("")}</span>
@@ -157,7 +194,7 @@ function podHtml(t) {
 }
 
 // ------------------------------------------------------------------ acesso
-async function login(ctx, d) {
+async function login(ctx, d, dest = "#/room") {
   const setup = !d.has_password;
   const fields = setup
     ? [{ name: "password", label: "Crie sua senha (mín. 4)", type: "password", required: true, full: true },
@@ -176,7 +213,7 @@ async function login(ctx, d) {
       session.start(r.director.id, r.token);
       await ctx.loadRefs();
       toast(`Bem-vindo, ${esc(r.director.name)}!`, "xp");
-      ctx.go("#/room");
+      ctx.go(dest);
       return true;
     } }],
     onMount: enterSubmits,
@@ -250,7 +287,7 @@ function teamPeek(t) {
   modal({
     title: t.name,
     body: `<div class="row" style="gap:6px;margin-bottom:8px">${t.platforms.map((p) => pfChip({ platform: p })).join("")}</div>
-      <p>${t.responsible ? `Responsável: <b>${esc(t.responsible)}</b>` : "Sem diretor responsável."}</p>
+      <p>${t.responsible ? `Responsável: <b>${esc(t.responsible)}</b>` : "Sem diretor responsável."}${t.collaborators?.length ? `<br>Collab: ${t.collaborators.map(esc).join(", ")}` : ""}</p>
       <p>${t.active_items} em produção · ${t.tasks_open} tarefas abertas · ${t.done_items} publicados${t.alerts ? ` · ${t.alerts} aviso(s)` : ""}</p>
       <p class="dim" style="font-size:17px">Entre na sua sala (toque nela, no topo do escritório) para ver os detalhes do time.</p>`,
     actions: [{ label: "OK", cls: "primary", value: true }],

@@ -14,6 +14,7 @@ from ..models import now as utcnow
 from ..repositories import DirectorRepo, TaskRepo, XpRepo
 from . import channels as channels_svc
 from . import directors as directors_svc
+from . import notifications as notifications_svc
 
 
 def overview(session: Session) -> dict:
@@ -31,6 +32,7 @@ def overview(session: Session) -> dict:
         teams.append({
             "id": c["id"], "name": c["name"], "status": c["status"], "priority": c["priority"],
             "responsible_id": c["director_id"], "responsible": names.get(c["director_id"]),
+            "collaborators": [names[i] for i in c["collaborators"] if i in names],
             "platforms": [p["platform"] for p in c["platforms"]],
             "active_items": c["active_items"], "done_items": c["done_items"],
             "tasks_open": sum(1 for t in open_tasks if t.channel_id == c["id"]),
@@ -39,7 +41,9 @@ def overview(session: Session) -> dict:
     recent = XpRepo(session).list(XpEvent.created_at >= since, order_by=XpEvent.created_at.desc())
     done_today = TaskRepo(session).list(Task.status == "done", Task.completed_at >= since)
     return {
-        "rooms": rooms,
+        "rooms": [{"slot": n, "director": directors.get(n)} for n in range(1, app_settings.max_directors + 1)],
+        # caixas de correio do corredor: só a contagem de não lidos (o conteúdo exige login)
+        "mailboxes": {str(d_id): n for d_id, n in notifications_svc.unread_counts(session).items()},
         "teams": teams,
         "stats": {
             "items_active": sum(t["active_items"] for t in teams),

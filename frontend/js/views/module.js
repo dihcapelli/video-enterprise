@@ -1,7 +1,7 @@
 // Módulos transversais da Sala do Diretor: Financeiro, Marketing, Operações.
 import { api } from "../api.js";
 import { barChart } from "../pixelchart.js";
-import { confirmBox, esc, fmtDate, fmtMoney, formModal, toastErr, today } from "../ui.js";
+import { confirmBox, esc, fmtDate, fmtDateTime, fmtMoney, fmtMonth, formModal, toastErr, today } from "../ui.js";
 import { bindTasks, newTask, taskRow } from "./shared.js";
 
 const META = {
@@ -53,7 +53,7 @@ export async function render(el, params, ctx) {
       </form>
       ${notes.length ? `<ul class="list" style="margin-top:8px">${notes.map((n) => `<li>
         <div class="grow"><div style="white-space:pre-wrap">${n.pinned ? "📌 " : ""}${esc(n.content)}</div>
-        <small>${n.director_id ? esc(ctx.directorName(n.director_id)) + " · " : ""}${fmtDate(n.created_at)}</small></div>
+        <small>${n.director_id ? esc(ctx.directorName(n.director_id)) + " · " : ""}${fmtDateTime(n.created_at)}</small></div>
         <button class="btn sm ghost" data-del-note="${n.id}" aria-label="Excluir nota">✕</button></li>`).join("")}</ul>` : `<p class="empty">Sem notas.</p>`}`;
   };
   notesEl.addEventListener("click", async (e) => {
@@ -128,7 +128,7 @@ export async function render(el, params, ctx) {
           || `<tr><td colspan="6" class="empty">Nenhum lançamento no período.</td></tr>`}
         </tbody></table></div></section>`;
     const months = all.by_month.slice(-8);
-    barChart(finEl.querySelector("#fin-chart"), months.map((m) => m.month.slice(5) + "/" + m.month.slice(2, 4)), [
+    barChart(finEl.querySelector("#fin-chart"), months.map((m) => fmtMonth(m.month)), [
       { name: "Receitas", color: "#56f0a6", values: months.map((m) => m.income) },
       { name: "Despesas", color: "#ff5e6c", values: months.map((m) => m.expense) },
     ]);

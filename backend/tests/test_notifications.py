@@ -1,0 +1,80 @@
+"""Quadro de avisos: quem recebe o quê, agrupamento, leitura e preferências."""
+from test_auth_permissions import as_, setup_two
+
+
+def inbox(client, token, **params):
+    as_(client, token)
+    return client.get("/api/notifications", params=params).json()
+
+
+def test_team_assignment_and_general_notices(client):
+    a_id, tok_a, b_id, tok_b = setup_two(client)
+    as_(client, tok_a)
+    ch = client.post("/api/channels", json={"name": "Time A"}).json()
+    # Bia entra na collab -> aviso "para você"
+    client.put(f"/api/channels/{ch['id']}/collaborators", json={"director_ids": [b_id]})
+    nb = inbox(client, tok_b)
+    assert nb["items"][0]["type"] == "collab_added" and nb["items"][0]["category"] == "voce"
+    assert nb["items"][0]["link"] == f"#/channels/{ch['id']}"
+
+    # Bia (collab) cria item e conclui etapa: o responsável (A) é avisado; Bia não recebe o próprio
+    as_(client, tok_b)
+    it = client.post("/api/items", json={"channel_id": ch["id"], "title": "Vídeo 1"}).json()
+    client.post(f"/api/items/{it['id']}/advance")
+    na = inbox(client, tok_a)
+    types = [n["type"] for n in na["items"]]
+    assert "item_created" in types and "item_stage_done" in types
+    assert all(n["actor"] == "Bia" for n in na["items"] if n["type"].startswith("item_"))
+    assert not any(n["type"].startswith("item_") for n in inbox(client, tok_b)["items"])
+
+    # atribuição: A atribui tarefa à Bia
+    as_(client, tok_a)
+    client.post("/api/tasks", json={"title": "Roteiro", "channel_id": ch["id"], "director_id": b_id, "due_date": "2026-12-25"})
+    nb = inbox(client, tok_b, category="voce")
+    t = next(n for n in nb["items"] if n["type"] == "task_assigned")
+    assert "25/12/2026" in t["body"]
+
+    # geral: novo diretor avisa todos
+    client.post("/api/directors", json={"name": "Caio", "password": "caio1234"})
+    assert inbox(client, tok_a, category="geral")["items"][0]["type"] == "director_joined"
+
+    # contagem pública só com números, no escritório
+    off = client.get("/api/office").json()
+    assert off["mailboxes"][str(b_id)] >= 2
+
+
+def test_grouping_read_and_prefs(client):
+    a_id, tok_a, b_id, tok_b = setup_two(client)
+    as_(client, tok_a)
+    ch = client.post("/api/channels", json={"name": "Time A", "collaborators": [b_id]}).json()
+    assert inbox(client, tok_b)["items"][0]["type"] == "collab_added"  # convidado já na criação
+    as_(client, tok_b)
+    it = client.post("/api/items", json={"channel_id": ch["id"], "title": "V"}).json()
+    for i in range(3):
+        client.patch(f"/api/items/{it['id']}", json={"title": f"V{i}"})
+    na = inbox(client, tok_a)
+    upd = [n for n in na["items"] if n["type"] == "item_updated"]
+    assert len(upd) == 1 and upd[0]["count"] == 3  # agrupado, não 3 avisos
+
+    # marcar lido / não lido / todos
+    s = client.post("/api/notifications/read", json={"ids": [upd[0]["id"]]}).json()
+    assert s["unread"] == na["unread"] - 1
+    s = client.post("/api/notifications/read", json={}).json()
+    assert s["unread"] == 0
+    client.post("/api/notifications/read", json={"ids": [upd[0]["id"]], "unread": True})
+    assert client.get("/api/notifications/summary").json()["unread"] == 1
+    assert client.delete("/api/notifications/read").json()["unread"] == 1  # limpa só os lidos
+
+    # preferências: A desliga "item_updated"
+    tp = client.get("/api/notifications/types").json()
+    assert any(t["key"] == "item_updated" and t["enabled"] and t["trigger"] for t in tp["types"])
+    client.put("/api/notifications/prefs", json={"prefs": {"item_updated": False, "inexistente": True}})
+    before = client.get("/api/notifications/summary").json()["unread"]
+    as_(client, tok_b)
+    client.patch(f"/api/items/{it['id']}", json={"priority": "high"})
+    as_(client, tok_a)
+    assert client.get("/api/notifications/summary").json()["unread"] == before
+    # isolamento: ninguém lê o correio de outro (a rota sempre usa o logado)
+    assert client.get("/api/notifications").status_code == 200
+    client.headers.pop("Authorization")
+    assert client.get("/api/notifications").status_code == 401
