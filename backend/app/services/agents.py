@@ -434,6 +434,13 @@ def execute(session: Session, agent_id: int, input_text: str = "", director_id: 
     a.last_status = run.status
     _trim_runs(session, a.id)
     session.commit()
+    if run.status == "error":
+        from . import notifications as notif_svc
+
+        when = "agendada" if trigger == "interval" else "manual"
+        notif_svc.emit(session, "agent_failed", f'O agente "{a.name}" falhou (execução {when})', actor=director_id,
+                       channel_id=a.channel_id, to=a.director_id, body=(run.error or "")[:300],
+                       link=f"#/ai/{a.id}", ref=f"agent:{a.id}:failed")
     return run_to_out(session, run, {a.id: a.name})
 
 

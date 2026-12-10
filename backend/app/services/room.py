@@ -10,6 +10,8 @@ from . import production as production_svc
 from . import tasks as tasks_svc
 
 MODULES = [
+    {"key": "mail", "label": "Correio", "icon": "mail", "route": "#/mail",
+     "desc": "Avisos dos seus times, atribuições e gerais"},
     {"key": "production", "label": "Produção", "icon": "film", "route": "#/production",
      "desc": "Pipelines e quadros dos canais/perfis"},
     {"key": "channels", "label": "Canais", "icon": "tv", "route": "#/channels",

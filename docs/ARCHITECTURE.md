@@ -72,6 +72,8 @@ frontend/
 | `snapshots` / `snapshot_values` | Foto do Dia X: (data, escopo) único; escopo = global, time ou time+plataforma |
 | `agents` | robôs/agentes: tipo, execução (llm, builtin, webhook, script, manual), config JSON (sem segredos), gatilho manual/intervalo, destino do resultado, escopo time/plataforma |
 | `agent_runs` | histórico de execuções (entrada, saída, erro, duração, `steps` = log JSON dos passos do trabalhador); mantém as 200 últimas por agente |
+| `notifications` | correio do diretor: tipo, categoria (`times`/`voce`/`geral`), título, corpo, link, autor, `ref` + `count` (agrupamento), `read_at`; guarda os 400 mais recentes por diretor |
+| `notification_prefs` | (diretor, tipo) → ligado/desligado |
 | `app_settings` | XP padrão, curva de level, limites de alerta, moeda |
 
 ## Banco de dados
@@ -87,12 +89,14 @@ frontend/
 - **Plataformas**: itens, tarefas e fotos do dia podem ter `platform_id` (sempre de uma plataforma do próprio time). Remover uma plataforma torna seus itens/tarefas gerais do time. Bancos antigos ganham as colunas por `db.migrate()`.
 - **Agentes**: executar sempre grava um `agent_run`; erros ficam no histórico, não derrubam a API. O agendador (thread a cada 30 s) roda agentes ativos com intervalo vencido. Scripts só com `ALLOW_SCRIPT_AGENTS=1` e confinados a `agents/scripts`.
 - **Orquestrador**: `llm_provider` fala o protocolo OpenAI (`/chat/completions`) com urllib, servindo Ollama e APIs externas; config = `.env` + ajustes `llm_*` em `app_settings`; servidor fora do ar → 503 com mensagem amigável e fallback opcional para o outro modo. O arquiteto valida a resposta com `WorkerSpec` (Pydantic) e repete com o erro explicado. O executor usa um protocolo JSON por passo (`pensamento`, `acao`, `ferramenta`, `argumentos`, `resposta_final`), limita a `max_steps`, só despacha ferramentas autorizadas do `ToolRegistry` e grava cada passo, inclusive em caso de erro.
+- **Avisos (correio)**: `services/notifications.py` tem o catálogo `TYPES` (chave → rótulo, categoria, público `time`/`pessoa`/`todos`, padrão ligado/desligado, texto do gatilho) e `emit()`. As rotas chamam `services/events.py` depois de cada ação (itens, tarefas, times, collab, plataformas, pipeline, financeiro, Foto do Dia, agentes, novo diretor, level up, notas). Regras: quem fez a ação não recebe; `time` = responsável + collabs do time; `pessoa` = quem recebeu a atribuição; repetição do mesmo tipo+`ref` ainda não lida em 15 min soma `count` em vez de criar outro aviso; preferências do diretor filtram os destinatários; falha ao avisar nunca derruba a ação. API: `GET /notifications`, `/notifications/summary`, `POST /notifications/read`, `DELETE /notifications/read`, `GET /notifications/types`, `PUT /notifications/prefs` (sempre do diretor logado). O escritório só expõe o **número** de não lidos de cada caixa.
 - **Foto do Dia X**: salvar para uma data+escopo já existente substitui o registro; deltas são calculados contra a foto anterior do mesmo escopo.
 
 ## Telas / rotas
 | Rota | Tela |
 |---|---|
-| `#/office` | Tela inicial: escritório visto de cima (salas trancadas por senha, salão com os times, painel do dia, atividade) |
+| `#/office` | Tela inicial: escritório visto de cima (salas trancadas por senha, correio & mural, salão com os times, painel do dia, atividade) |
+| `#/mail` | Correio / quadro de avisos: filtros, lidos/não lidos, aba "Tipos de aviso" com os gatilhos liga/desliga |
 | `#/room` | Sala do Diretor: nível, menu transversal, avisos, minhas tarefas/itens, histórico de XP |
 | `#/production/:canal` | Kanban do canal no pipeline efetivo |
 | `#/channels`, `#/channels/:id` | Times com filtro por plataforma; painel do departamento com um bloco por plataforma (produção, tarefas, KPIs) |

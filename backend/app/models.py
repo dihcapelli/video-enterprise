@@ -328,3 +328,34 @@ class AgentRun(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class Notification(Base):
+    """Aviso no correio de um diretor (quadro de avisos). Um registro por destinatário."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    director_id: Mapped[int] = mapped_column(ForeignKey("directors.id", ondelete="CASCADE"), index=True)
+    type: Mapped[str] = mapped_column(String(40), index=True)
+    category: Mapped[str] = mapped_column(String(20), default="geral")  # times | voce | geral
+    title: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text, default="")
+    link: Mapped[str] = mapped_column(String(200), default="")
+    channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"), nullable=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("directors.id", ondelete="SET NULL"), nullable=True)
+    ref: Mapped[str] = mapped_column(String(80), default="")  # ex.: item:12 (agrupa avisos repetidos)
+    count: Mapped[int] = mapped_column(Integer, default=1)  # quantas vezes se repetiu (agrupado)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class NotificationPref(Base):
+    """Liga/desliga um tipo de aviso para um diretor (base para parametrizar os gatilhos)."""
+
+    __tablename__ = "notification_prefs"
+
+    director_id: Mapped[int] = mapped_column(ForeignKey("directors.id", ondelete="CASCADE"), primary_key=True)
+    type: Mapped[str] = mapped_column(String(40), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+

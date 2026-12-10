@@ -3,12 +3,14 @@ import { api } from "../api.js";
 import { directorSvg } from "../avatar.js";
 import { characterModal } from "./office.js";
 import { esc, fmtDate, fmtDateTime, levelBar, prioBadge, toastErr } from "../ui.js";
+import { noticeRow, openNotice } from "./mail.js";
 import { advanceItem, alertsList, bindTasks, itemAlertsHtml, newTask, taskRow } from "./shared.js";
 
 export async function render(el, _p, ctx) {
   const me = ctx.me;
   const load = async () => {
-    const r = await api.get(`/directors/${me.id}/room`);
+    const [r, mail] = await Promise.all([api.get(`/directors/${me.id}/room`),
+      api.get("/notifications", { unread: true, limit: 5 }).catch(() => ({ items: [], unread: 0 }))]);
     const lv = r.director.level;
     el.innerHTML = `
       <div class="crumbs">SALA ${r.director.slot} · ${esc(r.director.title).toUpperCase()}</div>
@@ -39,8 +41,13 @@ export async function render(el, _p, ctx) {
       </section>
 
       <div class="grid cols-2" style="margin-top:16px">
+        <section class="panel" id="my-mail">
+          <div class="panel-title"><h2>CORREIO${mail.unread ? ` <span class="badge count">${mail.unread}</span>` : ""}</h2><a class="btn sm ghost" href="#/mail">Abrir correio</a></div>
+          ${mail.items.length ? `<ul class="list notices">${mail.items.map((n) => noticeRow(n, { compact: true })).join("")}</ul>`
+            : `<p class="empty">Nenhum aviso novo. 📭</p>`}
+        </section>
         <section class="panel">
-          <div class="panel-title"><h2>AVISOS</h2><a class="btn sm ghost" href="#/production">Ver produção</a></div>
+          <div class="panel-title"><h2>ALERTAS DE PRAZO</h2><a class="btn sm ghost" href="#/production">Ver produção</a></div>
           ${alertsList(r.alerts)}
         </section>
         <section class="panel" id="my-tasks">
@@ -78,6 +85,8 @@ export async function render(el, _p, ctx) {
       if (e.target.closest("[data-new-task]")) {
         if (await newTask(ctx, { director_id: me.id })) load();
       }
+      const li = e.target.closest("[data-notice]");
+      if (li) { if (await openNotice(li, ctx)) load(); return; }
       const adv = e.target.closest("[data-adv]");
       if (adv) { await advanceItem(adv.dataset.adv, ctx); load(); }
     } catch (err) { toastErr(err); }

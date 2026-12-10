@@ -4,7 +4,8 @@ Sistema web local para operar canais e perfis próprios, com estética **16 bits
 O foco é produtividade e gestão. A única coisa "de jogo" é **XP e Level**: concluir
 tarefas e etapas de produção dá XP, e o level mostra o volume de entregas.
 
-- **Escritório** como tela inicial: vista de cima com as salas dos diretores (trancadas por senha) e os times trabalhando no salão.
+- **Escritório** como tela inicial: vista de cima com as salas dos diretores (trancadas por senha), o **Correio & Mural** (uma caixa de correio por diretor com os avisos não lidos e o mural com seus últimos avisos) e os times trabalhando no salão.
+- **Correio / Quadro de avisos** (`#/mail`, ícone de carta no topo com contador): atualizações dos times sob sua responsabilidade ou em collab, o que foi atribuído a você e avisos gerais. Filtros por categoria, marcar como lido, limpar lidos. A aba **Tipos de aviso** lista os 30 gatilhos (o que dispara, quem recebe) e deixa ligar/desligar cada um: base para parametrizar os triggers.
 - **Até 3 diretores**, cada um com **personagem customizável** (corpo, pele, cabelo e cor, olhos e cor, boca, barba, roupa superior/inferior e cores, calçado, acessório) e **Sala do Diretor**.
 - **Permissões**: todos veem tudo; só o diretor responsável pelo time (ou quem ele atribuiu a um item/tarefa) edita.
 - **Collab**: o responsável convida outros diretores para editar o time junto (itens, tarefas, plataformas, pipeline, KPIs, agentes). Só o responsável exclui o time, passa a responsabilidade e muda a lista; o collab pode sair quando quiser.

@@ -117,3 +117,12 @@ __all__ = [
     "TaskRepo",
     "XpRepo",
 ]
+
+
+class NotificationRepo(Repository[m.Notification]):
+    model = m.Notification
+
+
+class NotificationPrefRepo(Repository[m.NotificationPref]):
+    model = m.NotificationPref
+
