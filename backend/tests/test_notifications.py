@@ -38,9 +38,32 @@ def test_team_assignment_and_general_notices(client):
     client.post("/api/directors", json={"name": "Caio", "password": "caio1234"})
     assert inbox(client, tok_a, category="geral")["items"][0]["type"] == "director_joined"
 
-    # contagem pública só com números, no escritório
-    off = client.get("/api/office").json()
-    assert off["mailboxes"][str(b_id)] >= 2
+    # o escritório (público) não revela quantos avisos cada um tem
+    assert "mailboxes" not in client.get("/api/office").json()
+
+
+def test_direct_messages(client):
+    a_id, tok_a, b_id, tok_b = setup_two(client)
+    as_(client, tok_a)
+    r = client.post("/api/notifications/send", json={"to_id": b_id, "text": "  Oi Bia, vamos revisar o roteiro?  "})
+    assert r.status_code == 201 and r.json() == {"delivered": True, "to": "Bia"}
+    n = inbox(client, tok_b)["items"][0]
+    assert n["type"] == "direct_message" and n["actor"] == "Teste" and n["body"] == "Oi Bia, vamos revisar o roteiro?"
+    assert n["title"].startswith("Teste: Oi Bia")
+    # regras: não para si mesmo, não vazia, não gigante, diretor existente, exige login
+    as_(client, tok_a)
+    assert client.post("/api/notifications/send", json={"to_id": a_id, "text": "oi"}).status_code == 422
+    assert client.post("/api/notifications/send", json={"to_id": b_id, "text": "   "}).status_code == 422
+    assert client.post("/api/notifications/send", json={"to_id": b_id, "text": "x" * 501}).status_code == 422
+    assert client.post("/api/notifications/send", json={"to_id": 9999, "text": "oi"}).status_code == 404
+    client.headers.pop("Authorization", None)
+    assert client.post("/api/notifications/send", json={"to_id": b_id, "text": "oi"}).status_code == 401
+    # quem desligou o tipo não recebe, e o remetente é avisado
+    as_(client, tok_b)
+    client.put("/api/notifications/prefs", json={"prefs": {"direct_message": False}})
+    as_(client, tok_a)
+    assert client.post("/api/notifications/send", json={"to_id": b_id, "text": "de novo"}).json()["delivered"] is False
+    assert len(inbox(client, tok_b)["items"]) == 1
 
 
 def test_grouping_read_and_prefs(client):

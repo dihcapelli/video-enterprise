@@ -15,6 +15,11 @@ class ReadIn(BaseModel):
     unread: bool = False  # True = marcar como não lido
 
 
+class MessageIn(BaseModel):
+    to_id: int
+    text: str = Field(min_length=1, max_length=500)
+
+
 class PrefsIn(BaseModel):
     prefs: dict[str, bool]
 
@@ -28,6 +33,12 @@ def inbox(db: DB, me: Me, category: str | None = None, unread: bool = False, lim
 @router.get("/notifications/summary")
 def summary(db: DB, me: Me):
     return notif_svc.summary(db, me)
+
+
+@router.post("/notifications/send", status_code=201)
+def send(body: MessageIn, db: DB, me: Me):
+    """Manda uma mensagem direta para outro diretor (as caixas de correio do escritório)."""
+    return notif_svc.send_message(db, me, body.to_id, body.text)
 
 
 @router.post("/notifications/read")

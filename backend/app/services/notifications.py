@@ -21,6 +21,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..models import Notification, NotificationPref
+from .errors import Invalid, NotFound
 from ..models import now as utcnow
 from ..repositories import (
     ChannelRepo,
@@ -66,6 +67,7 @@ _T = {
     # ---- para você
     "item_assigned": ("Item atribuído a você", "voce", ("pessoa",), True, "Você vira responsável por um item"),
     "task_assigned": ("Tarefa atribuída a você", "voce", ("pessoa",), True, "Você vira responsável por uma tarefa"),
+    "direct_message": ("Mensagem direta", "voce", ("pessoa",), True, "Um diretor te envia uma mensagem pelas caixas de correio do escritório"),
     "collab_added": ("Você entrou numa collab", "voce", ("pessoa",), True, "O responsável te convida para editar o time"),
     "collab_removed": ("Você saiu de uma collab", "voce", ("pessoa",), True, "O responsável te tira da collab"),
     "channel_transferred": ("Time passado para você", "voce", ("pessoa",), True, "Você vira o responsável por um time"),
@@ -147,6 +149,33 @@ def emit(session: Session, type_: str, title: str, *, actor: int | None = None, 
     except Exception:  # noqa: BLE001 - aviso nunca derruba a ação
         session.rollback()
         return 0
+
+
+MESSAGE_MAX = 500
+
+
+def send_message(session: Session, sender: int, to: int, text: str) -> dict:
+    """Mensagem direta de um diretor para outro (aparece no correio do destinatário).
+    Respeita o liga/desliga do destinatário para o tipo "direct_message"."""
+    text = (text or "").strip()
+    if not text:
+        raise Invalid("Escreva a mensagem.")
+    if len(text) > MESSAGE_MAX:
+        raise Invalid(f"Mensagem muito longa (máx. {MESSAGE_MAX} caracteres).")
+    if to == sender:
+        raise Invalid("Escolha outro diretor: não dá para mandar mensagem para si mesmo.")
+    drepo = DirectorRepo(session)
+    target, me = drepo.get(to), drepo.get(sender)
+    if not target or not me:
+        raise NotFound("Diretor não encontrado.")
+    if to in _disabled(session, "direct_message"):
+        return {"delivered": False, "to": target.name}
+    NotificationRepo(session).create(
+        director_id=to, type="direct_message", category="voce", title=f"{me.name}: {text}"[:300],
+        body=text, link="#/mail", actor_id=sender)
+    _prune(session, to)
+    session.commit()
+    return {"delivered": True, "to": target.name}
 
 
 def _prune(session: Session, director_id: int) -> None:
