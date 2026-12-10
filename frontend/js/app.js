@@ -1,6 +1,6 @@
 // Bootstrap da SPA: roteador por hash, HUD do diretor logado e cache de referência.
 import { api, session } from "./api.js";
-import { $, $$, esc, hydrateIcons, levelBar, toast, toastErr } from "./ui.js";
+import { $, $$, enhanceDates, esc, hydrateIcons, levelBar, toast, toastErr } from "./ui.js";
 import { directorSvg } from "./avatar.js";
 
 const VIEWS = {
@@ -13,7 +13,10 @@ const VIEWS = {
   ai: () => import("./views/ai.js"),
   data: () => import("./views/data.js"),
   settings: () => import("./views/settings.js"),
+  mail: () => import("./views/mail.js"),
 };
+const MAIL_POLL_MS = 30000;
+let unread = 0;
 
 /** Contexto compartilhado com as telas. */
 export const ctx = {
@@ -32,6 +35,7 @@ export const ctx = {
   go(hash) { if (location.hash === hash) route(); else location.hash = hash; },
   logout(msg) {
     session.clear();
+    unread = 0;
     if (msg) toast(esc(msg));
     ctx.go("#/office");
   },
@@ -49,8 +53,24 @@ function renderHud() {
     </div>
     <span class="lv">Lv ${me.level.level}</span>
     ${levelBar(me.level)}
+    <a class="btn sm ghost mail-btn" href="#/mail" title="Correio (avisos)" aria-label="Correio: ${unread} não lido(s)"><i class="ico" data-ico="mail"></i><span class="hide-sm">Correio</span><b class="mail-badge" ${unread ? "" : "hidden"}>${unread > 99 ? "99+" : unread}</b></a>
     <a class="btn sm ghost" href="#/office" title="Vista do escritório" aria-label="Escritório"><i class="ico" data-ico="office"></i><span class="hide-sm">Escritório</span></a>
     <button class="btn sm ghost" data-logout title="Sair da sala (trancar)" aria-label="Sair"><i class="ico" data-ico="power"></i><span class="hide-sm">Sair</span></button>`;
+}
+
+/** Contador de avisos não lidos no HUD (polling leve + evento "studio:mail" após ler). */
+async function refreshMail() {
+  if (!session.token || !ctx.me || document.hidden) return;
+  try {
+    const r = await api.get("/notifications/summary");
+    if (r.unread === unread) return;
+    unread = r.unread;
+    const b = $("#hud .mail-badge");
+    if (!b) return;
+    b.hidden = !unread;
+    b.textContent = unread > 99 ? "99+" : unread;
+    b.closest("a").setAttribute("aria-label", `Correio: ${unread} não lido(s)`);
+  } catch { /* offline ou sessão expirada: o fluxo de logout já trata */ }
 }
 
 async function route() {
@@ -65,6 +85,7 @@ async function route() {
   document.body.classList.toggle("office-view", view === "office");
   $$("#bottomnav a").forEach((a) => a.classList.toggle("on", a.dataset.nav === view));
   renderHud();
+  refreshMail();
 
   // Novo nó a cada rota: descarta listeners da tela anterior.
   const old = $("#view");
@@ -88,7 +109,7 @@ async function boot() {
   hydrateIcons(document);
   // Ícones pixelados em conteúdo re-renderizado dinamicamente.
   new MutationObserver((muts) => {
-    if (muts.some((m) => m.addedNodes.length)) hydrateIcons(document.body);
+    if (muts.some((m) => m.addedNodes.length)) { hydrateIcons(document.body); enhanceDates(document.body); }
   }).observe(document.body, { childList: true, subtree: true });
   try {
     await ctx.loadRefs();
@@ -101,6 +122,9 @@ async function boot() {
   window.addEventListener("hashchange", route);
   window.addEventListener("studio:logout", () => { toast("Sessão expirada. Entre de novo na sua sala.", "err"); ctx.go("#/office"); });
   $("#hud").addEventListener("click", (e) => { if (e.target.closest("[data-logout]")) ctx.logout("Sala trancada. Até logo!"); });
+  window.addEventListener("studio:mail", refreshMail);
+  setInterval(refreshMail, MAIL_POLL_MS);
+  document.addEventListener("visibilitychange", refreshMail);
   route();
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     navigator.serviceWorker.register("sw.js").catch(() => {});
