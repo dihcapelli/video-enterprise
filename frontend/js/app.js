@@ -12,6 +12,7 @@ const VIEWS = {
   module: () => import("./views/module.js"),
   ai: () => import("./views/ai.js"),
   data: () => import("./views/data.js"),
+  enterprise: () => import("./views/enterprise.js"),
   settings: () => import("./views/settings.js"),
   mail: () => import("./views/mail.js"),
 };
@@ -83,6 +84,14 @@ async function route() {
 
   document.body.classList.toggle("no-nav", !ctx.me || !session.token);
   document.body.classList.toggle("office-view", view === "office");
+  const ent = view === "enterprise";
+  document.body.classList.toggle("enterprise-mode", ent);
+  $("#bottomnav").hidden = false;
+  $("#bottomnav-studio").hidden = ent;
+  $("#bottomnav-ent").hidden = !ent;
+  $(".brand").setAttribute("href", ent ? "#/enterprise" : "#/room");
+  $(".brand-text").innerHTML = ent ? "ENTER<b>PRISE</b>" : "STUDIO<b>16</b>";
+  $$("#bottomnav-ent a").forEach((a) => a.classList.toggle("on", a.dataset.entnav === (params[0] === "company" ? "companies" : params[0] || "home")));
   $$("#bottomnav a").forEach((a) => a.classList.toggle("on", a.dataset.nav === view));
   renderHud();
   refreshMail();

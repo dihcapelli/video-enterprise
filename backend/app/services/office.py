@@ -9,8 +9,7 @@ from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
-from ..config import settings as app_settings
-from ..models import Task, XpEvent
+from ..models import Director, Task, XpEvent
 from ..models import now as utcnow
 from ..repositories import DirectorRepo, TaskRepo, XpRepo
 from . import channels as channels_svc
@@ -19,8 +18,11 @@ from . import notifications as notifications_svc
 
 
 def overview(session: Session) -> dict:
-    directors = {d.slot: directors_svc.to_out(session, d) for d in DirectorRepo(session).list()}
+    directors = {d.slot: directors_svc.to_out(session, d) for d in DirectorRepo(session).list(order_by=Director.slot)}
     names = {d["id"]: d["name"] for d in directors.values()}
+    # uma sala por diretor, mais uma vaga no fim (o botão de contratar um novo diretor)
+    rooms = [{"slot": slot, "director": d} for slot, d in directors.items()]
+    rooms.append({"slot": directors_svc.next_free_slot(set(directors)), "director": None})
     open_tasks = TaskRepo(session).list(Task.status == "open")
     since = utcnow() - timedelta(hours=24)
     teams = []

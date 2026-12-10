@@ -5,11 +5,10 @@ import re
 
 from sqlalchemy.orm import Session
 
-from ..config import settings as app_settings
 from ..models import Director
 from ..repositories import DirectorRepo, XpRepo
 from . import auth, xp
-from .errors import Conflict, Invalid, NotFound
+from .errors import Conflict, Invalid, NotFound, Unauthorized
 
 APPEARANCE_KEYS = {
     "body", "skin", "hair", "hair_color", "eyes", "eye_color", "mouth", "facial", "top", "top_color",
@@ -64,14 +63,25 @@ def get(session: Session, director_id: int) -> Director:
     return d
 
 
-def create(session: Session, data: dict) -> dict:
+def next_free_slot(used: set[int]) -> int:
+    """Menor número de sala livre (reaproveita salas de diretores que saíram)."""
+    return next(s for s in range(1, len(used) + 2) if s not in used)
+
+
+def create(session: Session, data: dict, actor: int | None = None) -> dict:
+    """Contrata um diretor (sem limite de quantidade).
+
+    Só o primeiro diretor da instalação pode ser criado sem login. Depois disso, quem contrata
+    precisa ser um diretor logado: sem esta regra, qualquer visitante do endereço público
+    poderia criar uma sala com senha própria e ganhar acesso a todos os dados.
+    """
     repo = DirectorRepo(session)
     used = {d.slot for d in repo.list()}
-    if len(used) >= app_settings.max_directors:
-        raise Conflict(f"Limite de {app_settings.max_directors} diretores atingido")
+    if used and not actor:
+        raise Unauthorized("Entre na sua sala para contratar um novo diretor.")
     slot = data.pop("slot", None)
     if slot is None:
-        slot = next(s for s in range(1, app_settings.max_directors + 1) if s not in used)
+        slot = next_free_slot(used)
     elif slot in used:
         raise Conflict(f"A sala {slot} já está ocupada")
     password = data.pop("password", None)

@@ -250,7 +250,7 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 /* ---------- navegação inferior (mobile) ---------- */
 .bottomnav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: block;
   background: var(--bg-2); border-top: var(--px) solid #000; box-shadow: 0 calc(-1 * var(--px)) 0 var(--line);
   padding-bottom: var(--safe-b);
 }
