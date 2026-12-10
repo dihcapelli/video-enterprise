@@ -41,7 +41,7 @@ def overview(session: Session) -> dict:
     recent = XpRepo(session).list(XpEvent.created_at >= since, order_by=XpEvent.created_at.desc())
     done_today = TaskRepo(session).list(Task.status == "done", Task.completed_at >= since)
     return {
-        "rooms": [{"slot": n, "director": directors.get(n)} for n in range(1, app_settings.max_directors + 1)],
+        "rooms": rooms,
         # caixas de correio do corredor: só a contagem de não lidos (o conteúdo exige login)
         "mailboxes": {str(d_id): n for d_id, n in notifications_svc.unread_counts(session).items()},
         "teams": teams,

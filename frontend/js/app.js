@@ -54,6 +54,7 @@ function renderHud() {
     </div>
     <span class="lv">Lv ${me.level.level}</span>
     ${levelBar(me.level)}
+    <a class="btn sm ghost" href="#/enterprise" title="Ambiente Enterprise (CRM)" aria-label="Enterprise"><i class="ico" data-ico="enterprise"></i><span class="hide-sm">Enterprise</span></a>
     <a class="btn sm ghost mail-btn" href="#/mail" title="Correio (avisos)" aria-label="Correio: ${unread} não lido(s)"><i class="ico" data-ico="mail"></i><span class="hide-sm">Correio</span><b class="mail-badge" ${unread ? "" : "hidden"}>${unread > 99 ? "99+" : unread}</b></a>
     <a class="btn sm ghost" href="#/office" title="Vista do escritório" aria-label="Escritório"><i class="ico" data-ico="office"></i><span class="hide-sm">Escritório</span></a>
     <button class="btn sm ghost" data-logout title="Sair da sala (trancar)" aria-label="Sair"><i class="ico" data-ico="power"></i><span class="hide-sm">Sair</span></button>`;

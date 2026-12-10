@@ -47,6 +47,11 @@ export async function render(el, _params, ctx) {
         if (isMine(d)) return ctx.go("#/room");
         return login(ctx, d);
       }
+      if (t.closest("[data-hire]")) {
+        const free = data.rooms.find((r) => !r.director);
+        if (free) { if (await hire(ctx, free.slot)) await reload(); }
+        return;
+      }
       const box = t.closest("[data-mailbox]");
       if (box) {
         const d = ctx.directors.find((x) => x.id === Number(box.dataset.mailbox));
@@ -122,7 +127,7 @@ function hallHtml(data, mural, me) {
     const d = r.director;
     const n = data.mailboxes?.[String(d.id)] || 0;
     const mine = me && me.id === d.id;
-    return `<button type="button" class="mbox ${n ? "has" : ""} ${mine ? "mine" : ""}" data-mailbox="${d.id}" style="--accent:${d.color || ROOM_COLORS[r.slot - 1]}"
+    return `<button type="button" class="mbox ${n ? "has" : ""} ${mine ? "mine" : ""}" data-mailbox="${d.id}" style="--accent:${d.color || roomColor(r.slot)}"
       aria-label="Correio de ${esc(d.name)}: ${n} não lido(s)">
       <span class="mbox-body"><span class="mbox-slot"></span>${n ? `<span class="mbox-flag"></span>` : ""}</span>
       <span class="mbox-post"></span>

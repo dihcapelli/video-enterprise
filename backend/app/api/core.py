@@ -23,11 +23,11 @@ def list_directors(db: DB):
 
 
 @router.post("/directors", response_model=s.DirectorOut, status_code=201, tags=["diretores"])
-def create_director(body: s.DirectorIn, db: DB):
-    """Ocupa uma sala vaga (exige definir a senha da sala)."""
+def create_director(body: s.DirectorIn, db: DB, actor: Actor):
+    """Contrata um diretor. Só o primeiro é criado sem login; os demais exigem um diretor logado."""
     from ..services import notifications as notif_svc
 
-    d = directors_svc.create(db, body.model_dump())
+    d = directors_svc.create(db, body.model_dump(), actor)
     notif_svc.emit(db, "director_joined", f"{d['name']} foi contratado(a) para a Sala {d['slot']}", actor=d["id"],
                    body=d.get("title") or "", link="#/office")
     return d

@@ -48,6 +48,8 @@ const ICONS = {
           "KAKAAAAKAK", "KBKBABAKBK", "KAKAAAAKAK", "KAKAKKAKAK", "KKKKKKKKKK"],
   power: ["....RR....", ".R..RR..R.", "R...RR...R", "R...RR...R", "R........R",
           "R........R", ".R......R.", "..RRRRRR..", "..........", ".........."],
+  enterprise:["..KKKKKK..", ".KBBBBBBK.", ".KBKBBKBK.", ".KBBBBBBK.", ".KBKBBKBK.",
+              ".KBBBBBBK.", ".KBKKKKBK.", ".KBKYYKBK.", ".KBKYYKBK.", "KKKKKKKKKK"],
   mail:  ["..........", "KKKKKKKKKK", "KKWWWWWWKK", "KWKWWWWKWK", "KWWKWWKWWK",
           "KWWWKKWWWK", "KWWWWWWWWK", "KWWWWWWRRK", "KKKKKKKKKK", ".........."],
   camera:["..........", "...KKK....", "KKKKKKKKKK", "KAAKKKKAAK", "KAAKBBKAAK",
