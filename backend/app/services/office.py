@@ -14,7 +14,6 @@ from ..models import now as utcnow
 from ..repositories import DirectorRepo, TaskRepo, XpRepo
 from . import channels as channels_svc
 from . import directors as directors_svc
-from . import notifications as notifications_svc
 
 
 def overview(session: Session) -> dict:
@@ -42,8 +41,6 @@ def overview(session: Session) -> dict:
     done_today = TaskRepo(session).list(Task.status == "done", Task.completed_at >= since)
     return {
         "rooms": rooms,
-        # caixas de correio do corredor: só a contagem de não lidos (o conteúdo exige login)
-        "mailboxes": {str(d_id): n for d_id, n in notifications_svc.unread_counts(session).items()},
         "teams": teams,
         "stats": {
             "items_active": sum(t["active_items"] for t in teams),

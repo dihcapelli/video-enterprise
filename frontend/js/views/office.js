@@ -1,7 +1,7 @@
 // Tela inicial: vista de cima do escritório funcionando.
 // Em cima, as salas dos diretores (cada uma trancada por senha); embaixo, o salão com os times
 // trabalhando (mesas, figurantes digitando, monitores coloridos pelo estado dos avisos).
-// No meio, o "Correio & Mural": uma caixa de correio por diretor (só o número de não lidos é público)
+// No meio, "Mensagens & Mural": uma caixa por diretor para mandar mensagem direta (e o mural de avisos)
 // e, para quem está logado, os últimos avisos pregados no mural.
 import { api, session } from "../api.js";
 import { avatarEditor, avatarSvg, defaultAppearance, directorSvg, npcAppearance } from "../avatar.js";
@@ -55,8 +55,10 @@ export async function render(el, _params, ctx) {
       const box = t.closest("[data-mailbox]");
       if (box) {
         const d = ctx.directors.find((x) => x.id === Number(box.dataset.mailbox));
-        if (isMine(d)) return ctx.go("#/mail");
-        return d && login(ctx, d, "#/mail");
+        if (!d) return;
+        if (!(session.token && ctx.me)) return toast("Entre na sua sala para mandar mensagens.", "err");
+        if (isMine(d)) return toast("Esta é a sua caixa. Seus avisos ficam no ícone Correio, no topo.");
+        return sendMessage(d);
       }
       const li = t.closest("[data-notice]");
       if (li) { await openNotice(li, ctx); return; }
@@ -125,25 +127,23 @@ function sceneHtml(data, mural, ctx) {
 function hallHtml(data, mural, me) {
   const boxes = data.rooms.filter((r) => r.director).map((r) => {
     const d = r.director;
-    const n = data.mailboxes?.[String(d.id)] || 0;
     const mine = me && me.id === d.id;
-    return `<button type="button" class="mbox ${n ? "has" : ""} ${mine ? "mine" : ""}" data-mailbox="${d.id}" style="--accent:${d.color || roomColor(r.slot)}"
-      aria-label="Correio de ${esc(d.name)}: ${n} não lido(s)">
-      <span class="mbox-body"><span class="mbox-slot"></span>${n ? `<span class="mbox-flag"></span>` : ""}</span>
+    return `<button type="button" class="mbox ${mine ? "mine" : ""}" data-mailbox="${d.id}" style="--accent:${d.color || roomColor(r.slot)}"
+      aria-label="${mine ? "Sua caixa de correio" : `Enviar mensagem para ${esc(d.name)}`}" title="${mine ? "Sua caixa" : `Mandar mensagem para ${esc(d.name)}`}">
+      <span class="mbox-body"><span class="mbox-slot"></span></span>
       <span class="mbox-post"></span>
       <span class="mbox-name">${esc(d.name)}</span>
-      <span class="mbox-n pixel">${n ? (n > 99 ? "99+" : n) : "—"}</span>
+      <span class="mbox-n pixel">${mine ? "VOCÊ" : "ENVIAR"}</span>
     </button>`;
   }).join("");
   const board = me
     ? (mural?.items?.length
-      ? `<ul class="list notices mural-list">${mural.items.map((n) => noticeRow(n, { compact: true })).join("")}</ul>
-         <a class="btn sm" href="#/mail">Abrir correio${mural.unread ? ` (${mural.unread})` : ""}</a>`
+      ? `<ul class="list notices mural-list">${mural.items.map((n) => noticeRow(n, { compact: true })).join("")}</ul>`
       : `<p class="mural-empty">Nada novo no mural. Quando mexerem nos seus times, aparece aqui.</p>`)
-    : `<p class="mural-empty">Entre na sua sala para ler seus avisos.<br><small>Cada caixa mostra quantos avisos o diretor ainda não leu.</small></p>`;
+    : `<p class="mural-empty">Entre na sua sala para ler seus avisos.<br><small>Toque na caixa de um diretor para mandar uma mensagem.</small></p>`;
   return `<div class="hall">
-      <div class="hall-title"><span class="pixel">CORREIO &amp; MURAL</span></div>
-      <div class="mailboxes" aria-label="Caixas de correio">${boxes || `<small class="dim">Sem diretores ainda.</small>`}</div>
+      <div class="hall-title"><span class="pixel">MENSAGENS &amp; MURAL</span></div>
+      <div class="mailboxes" aria-label="Caixas de mensagem dos diretores">${boxes || `<small class="dim">Sem diretores ainda.</small>`}</div>
       <div class="mural" aria-label="Mural de avisos">
         <span class="pin l"></span><span class="pin r"></span>
         <div class="mural-head pixel">${me ? `MURAL DE ${esc(me.name).toUpperCase()}` : "MURAL"}</div>
@@ -296,5 +296,28 @@ function teamPeek(t) {
       <p>${t.active_items} em produção · ${t.tasks_open} tarefas abertas · ${t.done_items} publicados${t.alerts ? ` · ${t.alerts} aviso(s)` : ""}</p>
       <p class="dim" style="font-size:17px">Entre na sua sala (toque nela, no topo do escritório) para ver os detalhes do time.</p>`,
     actions: [{ label: "OK", cls: "primary", value: true }],
+  });
+}
+
+/** Caixa de correio do escritório: manda uma mensagem direta para outro diretor. */
+function sendMessage(d) {
+  const MAX = 500;
+  return modal({
+    title: `Mensagem para ${d.name}`,
+    body: `<div class="field"><label for="msg_text">Mensagem</label>
+      <textarea id="msg_text" maxlength="${MAX}" rows="5" placeholder="Escreva o recado. ${esc(d.name)} recebe no Correio."></textarea>
+      <small class="dim" id="msg_count">0/${MAX}</small></div>`,
+    onMount: (root) => {
+      const ta = root.querySelector("#msg_text");
+      ta.addEventListener("input", () => { root.querySelector("#msg_count").textContent = `${ta.value.length}/${MAX}`; });
+    },
+    actions: [{ label: "Cancelar", cls: "ghost", value: false }, { label: "Enviar", cls: "primary", onClick: async (root) => {
+      const text = root.querySelector("#msg_text").value.trim();
+      if (!text) throw new Error("Escreva a mensagem.");
+      const r = await api.post("/notifications/send", { to_id: d.id, text });
+      if (r.delivered) toast(`Mensagem enviada para ${esc(d.name)}!`, "xp");
+      else toast(`${esc(d.name)} desativou o recebimento de mensagens diretas.`, "err");
+      return true;
+    } }],
   });
 }
