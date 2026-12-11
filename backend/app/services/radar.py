@@ -6,7 +6,7 @@ a mediana do próprio canal (mesma régua dos Resultados). A Sala de Pesquisa l�
 
 A pesquisa é uma fila de etapas guardada no banco (buscar → ler_canais → uploads → outliers → fim):
 roda em segundo plano e, se o Studio fechar no meio, continua de onde parou. O Radar tem teto de cota
-próprio (RADAR_DAILY_QUOTA, padrão 5.000 das 10.000 diárias) e registra cada chamada, sem a chave.
+próprio (RADAR_DAILY_QUOTA, padrão 10.000: a cota diária inteira do Google) e registra cada chamada, sem a chave.
 Notas e textos seguem o hub-canais (docs/radar.md de lá). Nada é estimado: sem dado, a nota fica em branco.
 """
 from __future__ import annotations
@@ -66,9 +66,9 @@ class QuotaCap(DomainError):
 # ---------------------------------------------------------------- cota
 def daily_cap() -> int:
     try:
-        return max(0, int(os.getenv("RADAR_DAILY_QUOTA") or 5000))
+        return max(0, int(os.getenv("RADAR_DAILY_QUOTA") or 10000))
     except ValueError:
-        return 5000
+        return 10000
 
 
 def quota_day_start(now: datetime | None = None) -> datetime:

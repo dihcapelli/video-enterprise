@@ -111,7 +111,7 @@ def test_language_detection():
 def test_quick_search_finds_channels_and_creates_outliers(client, fake):
     ch = client.post("/api/channels", json={"name": "Hist", "niche": "história"}).json()
     est = client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "estimate_only": True}).json()
-    assert est["units"] == 363 and est["quota"]["cap"] == 5000
+    assert est["units"] == 363 and est["quota"]["cap"] == 10000
     r = client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "channel_id": ch["id"],
                                                  "min_ratio": 5})
     assert r.status_code == 201, r.text
