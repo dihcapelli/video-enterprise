@@ -141,6 +141,8 @@ async function boot() {
   route();
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     navigator.serviceWorker.register("sw.js").catch(() => {});
+    // aviso do celular tocado com o Studio já aberto: o service worker pede para ir à tela
+    navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.go) ctx.go(e.data.go); });
   }
 }
 

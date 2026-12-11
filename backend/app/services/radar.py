@@ -12,6 +12,7 @@ Notas e textos seguem o hub-canais (docs/radar.md de lá). Nada é estimado: sem
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import re
@@ -45,7 +46,8 @@ from . import youtube as yt_svc
 from .errors import Conflict, DomainError, Invalid, NotFound
 
 TERMS = json.loads((Path(__file__).with_name("radar_terms.json")).read_text(encoding="utf-8"))
-KINDS = ("rapido", "personalizado", "atualizar")
+KINDS = ("rapido", "profundo", "personalizado", "atualizar")
+DEEP = {"pages": 2, "derived": 4, "max_channels": 60}  # Radar Profundo: 2 páginas por termo + 4 termos da 2ª rodada
 RECENT = 20
 MIN_RECENT = 8
 FRESH_HOURS = 24
@@ -267,7 +269,7 @@ def _search_out(s: RadarSearch) -> dict:
 def meta(session: Session) -> dict:
     return {"countries": TERMS["paises"], "languages": TERMS["idiomas"], "language_of_country": TERMS["idioma_do_pais"],
             "categories": {k: v["nome"] for k, v in TERMS["categorias"].items()}, "quota": quota(session),
-            "has_key": bool(yt_svc.api_key()), "kinds": {"rapido": "Rápido", "personalizado": "Personalizado",
+            "has_key": bool(yt_svc.api_key()), "kinds": {"rapido": "Rápido", "profundo": "Profundo", "personalizado": "Personalizado",
                                                         "atualizar": "Atualizar favoritos e observados"}}
 
 
@@ -286,6 +288,9 @@ def estimate(kind: str, category: str = "", language: str = "pt", terms: list | 
     if kind == "rapido":
         searches = len(_terms_for(category, language)[:3])
         return 1 + searches * 101 + 2 + 2 * max_channels  # cada busca: 100 + 1 para ler a categoria dos vídeos
+    if kind == "profundo":  # 1ª rodada (termos da categoria, 2 páginas) + 2ª rodada (termos tirados dos títulos)
+        searches = len(_terms_for(category, language)[:3]) * DEEP["pages"] + DEEP["derived"]
+        return 1 + searches * 101 + 2 + 2 * max_channels
     searches = len(terms or []) * pages
     return searches * (101 if category else 100) + len(links or []) + 2 + 2 * max_channels
 
@@ -303,14 +308,14 @@ def create_search(session: Session, data: dict, me: int | None) -> dict:
     category = data.get("category") or ""
     if category and category not in TERMS["categorias"]:
         raise Invalid("Categoria inválida")
-    if kind == "rapido" and not category:
-        raise Invalid("Escolha a categoria da Pesquisa Rápida")
+    if kind in ("rapido", "profundo") and not category:
+        raise Invalid(f"Escolha a categoria da Pesquisa {'Rápida' if kind == 'rapido' else 'Profunda'}")
     terms = [t.strip() for t in (data.get("terms") or []) if t and t.strip()][:10]
     links = [t.strip() for t in (data.get("links") or []) if t and t.strip()][:50]
     if kind == "personalizado" and not (terms or links):
         raise Invalid("Escreva ao menos um termo de busca ou um link de canal/vídeo")
-    pages = max(1, min(3, int(data.get("pages") or 1)))
-    max_channels = max(5, min(100, int(data.get("max_channels") or 30)))
+    pages = DEEP["pages"] if kind == "profundo" else max(1, min(3, int(data.get("pages") or 1)))
+    max_channels = max(5, min(100, int(data.get("max_channels") or (DEEP["max_channels"] if kind == "profundo" else 30))))
     min_ratio = float(data.get("min_ratio") or 5)
     min_ratio_short = float(data.get("min_ratio_short") or 10)
     if min_ratio < 1.5 or min_ratio_short < 1.5:
@@ -403,6 +408,12 @@ def run_search(bind, search_id: int, yt=None) -> None:
                 if s.step == "fim" and s.status == "rodando":
                     s.status, s.finished_at = "concluida", utcnow()
                     s.progress = f"Concluída: {s.channels_analyzed} canais analisados, {s.outliers_added} outliers novos"
+                    _niches(session, s)
+                if s.status == "concluida" and s.kind != "atualizar":
+                    session.commit()
+                    from . import radar_niches as niches_svc
+
+                    niches_svc.try_ai_quietly(session)
             except (QuotaCap, Invalid) as e:
                 session.rollback()
                 s = RadarSearchRepo(session).get(search_id)
@@ -458,9 +469,12 @@ def step_buscar(session: Session, s: RadarSearch, yt) -> None:
         _save(s, {"cands": cands}, "ler_canais", f"{len(cands)} canais salvos para atualizar")
         return
     jobs: list[tuple] = []
-    if s.kind == "rapido":
+    titles: list = state.get("titles", [])  # títulos achados (base da 2ª rodada do Profundo)
+    if s.kind in ("rapido", "profundo"):
         jobs.append(("popular", None, None))
-        jobs += [("search", t, None) for t in _terms_for(s.category, s.language)[:3]]
+        pages = DEEP["pages"] if s.kind == "profundo" else 1
+        jobs += [("search", t, p) for t in _terms_for(s.category, s.language)[:3] for p in range(pages)]
+        jobs += [("search", t, 0) for t in state.get("derived", [])]
     else:
         jobs += [("search", t, p) for t in json.loads(s.terms or "[]") for p in range(s.pages)]
         jobs += [("link", link, None) for link in json.loads(s.links or "[]")]
@@ -473,6 +487,7 @@ def step_buscar(session: Session, s: RadarSearch, yt) -> None:
             for x in yt.popular(s.country, cat.get("yt_categoria")):
                 v = _vm(x)
                 _add_candidate(cands, v["channel"], v["title"], v["description"], v["views"], v["category"], v["id"])
+                titles.append(v["title"])
         elif job == "search":
             if page and not tokens.get(arg):
                 done.append(key)
@@ -483,6 +498,7 @@ def step_buscar(session: Session, s: RadarSearch, yt) -> None:
                 sn = it.get("snippet", {})
                 vid_id = it.get("id", {}).get("videoId") if isinstance(it.get("id"), dict) else None
                 _add_candidate(cands, sn.get("channelId"), sn.get("title", ""), sn.get("description", ""), video=vid_id)
+                titles.append(sn.get("title", ""))
         else:
             vid, cid, handle = yt_svc.video_id(arg), yt_svc.channel_id_of(arg), None
             if not vid and not cid:
@@ -497,10 +513,19 @@ def step_buscar(session: Session, s: RadarSearch, yt) -> None:
                 for c in yt.channels(handle=handle):
                     cands.setdefault(c["id"], {"hits": 5, "views": 0, "texts": [], "categories": [], "saved": True})
         done.append(key)
-        _save(s, {**state, "cands": cands, "done": done, "tokens": tokens}, None,
+        titles = titles[-400:]
+        _save(s, {**state, "cands": cands, "done": done, "tokens": tokens, "titles": titles}, None,
               f"Buscando: {i + 1} de {len(jobs)} · {len(cands)} canais achados")
         session.commit()
-    _save(s, {"cands": cands}, "ler_canais", f"{len(cands)} canais achados nas buscas")
+    if s.kind == "profundo" and "derived" not in state:
+        # 2ª rodada: os pares de palavras mais repetidos nos títulos, que ainda não foram buscados
+        from . import radar_niches as niches_svc
+
+        derived = niches_svc.derived_terms(titles, _terms_for(s.category, s.language), DEEP["derived"])
+        _save(s, {**state, "cands": cands, "done": done, "tokens": tokens, "titles": titles, "derived": derived}, None,
+              f"2ª rodada: {', '.join(derived) or 'nenhum termo novo'}")
+        return  # a fila chama de novo esta etapa, agora com os termos novos
+    _save(s, {"cands": cands, "derived": state.get("derived", [])}, "ler_canais", f"{len(cands)} canais achados nas buscas")
 
 
 def _upsert_channel(session: Session, c: dict, search_id: int) -> RadarChannel:
@@ -569,7 +594,7 @@ def step_ler_canais(session: Session, s: RadarSearch, yt) -> None:
         rc.language = s.language
         rc.category = s.category or rc.category
         chosen.append(rc.id)
-    _save(s, {"chosen": chosen, "reuse": reuse, "pos": 0}, "uploads",
+    _save(s, {"chosen": chosen, "reuse": reuse, "pos": 0, "derived": _state(s).get("derived", [])}, "uploads",
           f"{len(chosen)} canais para analisar ({off_topic} fora do tema, "
           f"{len(infos) - len(ranked) - len(reuse) - off_topic} fora do idioma, {len(reuse)} já lidos hoje)")
 
@@ -759,6 +784,22 @@ def apply_ai(session: Session, s: RadarSearch, answer: dict | None) -> None:
     if s.status in ("aguarda_ia", "rodando"):
         s.status, s.finished_at = "concluida", utcnow()
         s.progress = f"Concluída: {s.channels_analyzed} canais analisados, {s.outliers_added} outliers novos ({note})"
+        _niches(session, s)
+
+
+def _niches(session: Session, s: RadarSearch) -> None:
+    """Fim da pesquisa: agrupa os subnichos (fase 2). Nunca derruba a pesquisa."""
+    if s.kind == "atualizar":
+        return
+    from . import radar_niches as niches_svc
+
+    try:
+        with session.begin_nested():
+            n = niches_svc.compute_for_search(session, s)
+        if n:
+            s.progress = f"{s.progress} · {n} subnichos"[:200]
+    except Exception:
+        logging.getLogger("studio.radar").exception("subnichos: falha ao agrupar a pesquisa %s", s.id)
 
 
 def step_tema(session: Session, s: RadarSearch, yt) -> None:

@@ -90,6 +90,7 @@ ADDED_COLUMNS = [
     ("radar_videos", "category", "VARCHAR(5) NOT NULL DEFAULT ''"),
     ("radar_searches", "min_ratio_short", "FLOAT NOT NULL DEFAULT 10"),
     ("radar_searches", "ai_check", "BOOLEAN NOT NULL DEFAULT TRUE"),
+    ("notification_prefs", "push", "BOOLEAN"),
 ]
 
 

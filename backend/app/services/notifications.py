@@ -148,6 +148,9 @@ def emit(session: Session, type_: str, title: str, *, actor: int | None = None, 
         for did in who:
             _prune(session, did)
         session.commit()
+        from . import push as push_svc
+
+        push_svc.notify(session, who, type_, title, body, link, ref)
         return len(who)
     except Exception:  # noqa: BLE001 - aviso nunca derruba a ação
         session.rollback()
@@ -178,6 +181,9 @@ def send_message(session: Session, sender: int, to: int, text: str) -> dict:
         body=text, link="#/mail", actor_id=sender)
     _prune(session, to)
     session.commit()
+    from . import push as push_svc
+
+    push_svc.notify(session, {to}, "direct_message", f"{me.name}: {text}", "", "#/mail")
     return {"delivered": True, "to": target.name}
 
 

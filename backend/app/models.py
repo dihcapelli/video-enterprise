@@ -403,6 +403,32 @@ class RadarCall(Base):
     search_id: Mapped[int | None] = mapped_column(ForeignKey("radar_searches.id", ondelete="SET NULL"), nullable=True)
 
 
+class RadarNiche(Base):
+    """Subnicho achado pelo Radar: vídeos de canais diferentes que repetem o mesmo par de palavras no título.
+    O agrupamento é só contagem (sem IA); o nome legível, os padrões de título e os temas são sugestão da IA."""
+
+    __tablename__ = "radar_niches"
+    __table_args__ = (UniqueConstraint("market", "name", name="uq_radar_niche_market_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    market: Mapped[str] = mapped_column(String(10), index=True)  # país-idioma, ex.: BR-pt
+    name: Mapped[str] = mapped_column(String(80))  # termo principal ("buraco negro")
+    terms: Mapped[str] = mapped_column(Text, default="[]")  # JSON
+    category: Mapped[str] = mapped_column(String(30), default="")
+    channels: Mapped[str] = mapped_column(Text, default="[]")  # JSON: ids de radar_channels
+    videos: Mapped[int] = mapped_column(Integer, default=0)
+    views: Mapped[int] = mapped_column(BigInteger, default=0)
+    ratio_avg: Mapped[float | None] = mapped_column(Float, nullable=True)  # média de × a mediana do canal
+    examples: Mapped[str] = mapped_column(Text, default="[]")  # JSON: até 3 vídeos
+    search_id: Mapped[int | None] = mapped_column(ForeignKey("radar_searches.id", ondelete="SET NULL"), nullable=True)
+    ai_name: Mapped[str] = mapped_column(String(80), default="")
+    patterns: Mapped[str] = mapped_column(Text, default="[]")  # JSON (IA)
+    topics: Mapped[str] = mapped_column(Text, default="[]")  # JSON (IA)
+    ai_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
 class Idea(Base):
     """Banco de ideias: anotadas à mão ou guardadas da Sala de Pesquisa; viram item de produção."""
 
@@ -687,4 +713,23 @@ class NotificationPref(Base):
     director_id: Mapped[int] = mapped_column(ForeignKey("directors.id", ondelete="CASCADE"), primary_key=True)
     type: Mapped[str] = mapped_column(String(40), primary_key=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # aviso também no celular (web push); None = padrão do tipo (services/push.py)
+    push: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
+
+
+class PushSubscription(Base):
+    """Um aparelho de um diretor inscrito para receber avisos no celular (web push)."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    director_id: Mapped[int] = mapped_column(ForeignKey("directors.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = mapped_column(String(800), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    device: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str] = mapped_column(String(200), default="")

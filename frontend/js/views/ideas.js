@@ -2,7 +2,7 @@
 // A Sala de Pesquisa usa os outliers e os insights; a Embalagem usa os insights.
 import { api } from "../api.js";
 import { confirmBox, esc, fmtDate, fmtNum, formModal, modal, toast, toastErr } from "../ui.js";
-import { newSearchModal, quotaHtml, searchesHtml } from "./radar.js";
+import { newSearchModal, nichesLine, quotaHtml, searchesHtml } from "./radar.js";
 import { FORMAT_OPTIONS, copyText } from "./stage_ai.js";
 
 const TABS = { ideas: "💡 Ideias", outliers: "📡 Radar · Outliers", insights: "🧠 Insights" };
@@ -97,8 +97,9 @@ export async function render(el, params, ctx) {
       : tab === "outliers" ? await api.get("/outliers", { ...q, kind: kindFilter })
       : await api.get("/insights", q);
     if (tab === "outliers") {
-      const [meta, sr] = await Promise.all([radar?.meta ? radar.meta : api.get("/radar/meta"), api.get("/radar/searches")]);
-      radar = { meta, searches: sr.items, quota: sr.quota };
+      const [meta, sr, ni] = await Promise.all([radar?.meta ? radar.meta : api.get("/radar/meta"), api.get("/radar/searches"),
+        api.get("/radar/niches")]);
+      radar = { meta, searches: sr.items, quota: sr.quota, niches: { total: ni.items.length, pending_ai: ni.pending_ai } };
       // Pesquisa em andamento: a lista se atualiza sozinha (e os outliers novos aparecem).
       clearTimeout(poll);
       if (sr.items.some((x) => ["fila", "rodando"].includes(x.status))) {
@@ -116,6 +117,7 @@ export async function render(el, params, ctx) {
         que passou do corte escolhido (ex.: 5× a mediana do próprio canal). Os outliers caem na lista abaixo e vão para a Sala de Pesquisa.</p>
       ${quotaHtml(radar.quota)}
       ${searchesHtml(radar.searches.slice(0, 5))}
+      ${nichesLine(radar.niches)}
     </section>`;
   const sub = (key, opts, cur) => `<nav class="pf-filter">${opts.map(([v, l]) => `<button class="btn sm ${cur === v ? "active" : ""}" data-${key}="${v}">${l}</button>`).join("")}</nav>`;
   const paint = () => {

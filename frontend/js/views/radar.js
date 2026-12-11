@@ -3,6 +3,7 @@
 import { api } from "../api.js";
 import { barChart } from "../pixelchart.js";
 import { confirmBox, esc, fmtDate, fmtDateTime, fmtNum, formModal, toast, toastErr } from "../ui.js";
+import { copyText } from "./stage_ai.js";
 
 const STATUS = {
   fila: ["NA FILA", "info"], rodando: ["RODANDO", "info"], pausada: ["PAUSADA", "warning"], concluida: ["CONCLUÍDA", "collab"],
@@ -35,7 +36,8 @@ export function searchesHtml(items) {
   if (!items.length) return `<p class="empty" style="padding:8px">Nenhuma pesquisa ainda.</p>`;
   return `<ul class="list">${items.map((s) => {
     const [l, c] = STATUS[s.status] || [s.status, ""];
-    const what = s.kind === "rapido" ? `Rápido · ${esc(s.category_name)}` : s.kind === "atualizar" ? "Atualizar salvos"
+    const what = s.kind === "rapido" ? `Rápido · ${esc(s.category_name)}` : s.kind === "profundo" ? `Profundo · ${esc(s.category_name)}`
+      : s.kind === "atualizar" ? "Atualizar salvos"
       : `Personalizado · ${esc([...s.terms, ...s.links].slice(0, 3).join(", "))}${s.terms.length + s.links.length > 3 ? "…" : ""}`;
     return `<li><div class="grow">
       <div class="row" style="gap:6px"><b>#${s.id} ${what}</b> <span class="badge ${c}">${l}</span>
@@ -59,7 +61,7 @@ export async function newSearchModal(meta, channels) {
   const opts = (o) => Object.entries(o);
   const fields = [
     { name: "kind", label: "Tipo", type: "select", value: "rapido", options: opts(meta.kinds) },
-    { name: "category", label: "Categoria (Rápido)", type: "select", value: "historia", options: [["", "—"], ...opts(meta.categories)] },
+    { name: "category", label: "Categoria (Rápido e Profundo)", type: "select", value: "historia", options: [["", "—"], ...opts(meta.categories)] },
     { name: "country", label: "País", type: "select", value: "BR", options: opts(meta.countries) },
     { name: "language", label: "Idioma", type: "select", value: "pt", options: opts(meta.languages) },
     { name: "channel_id", label: "Outliers vão para o canal", type: "select", numeric: true, value: "",
@@ -70,7 +72,7 @@ export async function newSearchModal(meta, channels) {
     { name: "min_ratio_short", label: "Short vira outlier a partir de", type: "select", value: "10",
       options: [["5", "5×"], ["10", "10×"], ["20", "20×"], ["50", "50×"]] },
     { name: "ai_check", label: "🤖 IA confere o tema antes de criar os outliers (sem a chave da Anthropic: copiar e colar no claude.ai)", type: "checkbox", value: true, full: true },
-    { name: "max_channels", label: "Máx. de canais analisados", type: "number", min: 5, value: 30 },
+    { name: "max_channels", label: "Máx. de canais analisados (vazio: 30; Profundo: 60)", type: "number", min: 5, value: "", emptyAs: "" },
     { name: "terms", label: "Personalizado: termos de busca (um por linha, até 10)", type: "textarea", value: "", emptyAs: "" },
     { name: "links", label: "Personalizado: links ou @ de canais e vídeos (um por linha, até 50)", type: "textarea", value: "", emptyAs: "" },
     { name: "pages", label: "Páginas por termo (1 a 3)", type: "number", min: 1, value: 1 },
@@ -78,7 +80,7 @@ export async function newSearchModal(meta, channels) {
   return formModal({
     title: "📡 Nova pesquisa do Radar", fields, submitLabel: "Ver custo e pesquisar",
     onSubmit: async (d) => {
-      const body = { ...d, min_ratio: Number(d.min_ratio), min_ratio_short: Number(d.min_ratio_short), max_channels: Number(d.max_channels || 30), pages: Number(d.pages || 1),
+      const body = { ...d, min_ratio: Number(d.min_ratio), min_ratio_short: Number(d.min_ratio_short), max_channels: d.max_channels ? Number(d.max_channels) : null, pages: Number(d.pages || 1),
         channel_id: d.channel_id || null, terms: (d.terms || "").split("\n").map((t) => t.trim()).filter(Boolean),
         links: (d.links || "").split(/\s+/).filter(Boolean) };
       const est = await api.post("/radar/searches", { ...body, estimate_only: true });
@@ -92,6 +94,7 @@ export async function newSearchModal(meta, channels) {
 // ---------------------------------------------------------------- tela de canais e ficha
 export async function render(el, params, ctx) {
   if (params[0] && /^\d+$/.test(params[0])) return renderChannel(el, Number(params[0]), ctx);
+  if (params[0] === "nichos") return renderNiches(el, ctx);
   const meta = await api.get("/radar/meta");
   const f = { order: "nota", page: 1, saved: "", language: "", min_score: "", format: "", q: "", search_id: params[0] === "busca" ? params[1] || "" : "" };
   const load = async () => {
@@ -204,6 +207,113 @@ async function renderChannel(el, id, ctx) {
         const d = await pickChannel("Virar ideia"); if (!d) return;
         await api.post(`/radar/videos/${t.closest("[data-idea]").dataset.idea}/idea`, { channel_id: d.channel_id || null });
         toast("Foi para o banco de ideias", "xp");
+      }
+    } catch (err) { toastErr(err); }
+  });
+}
+
+
+// ---------------------------------------------------------------- subnichos (fase 2)
+/** Resumo para o painel do Radar: quantos subnichos e quantos esperam a IA. */
+export function nichesLine(n) {
+  if (!n) return "";
+  return `<div class="row between" style="gap:8px;margin-top:10px">
+    <span>🧩 <b>SUBNICHOS</b> · ${n.total} achado${n.total === 1 ? "" : "s"}${n.pending_ai ? ` · <span class="badge warning">${n.pending_ai} esperando nome da IA</span>` : ""}</span>
+    <a class="btn sm" href="#/radar/nichos">Ver subnichos ›</a></div>`;
+}
+
+const AI_HELP = "Sem a chave da Anthropic? Use 📋 Copiar prompt, cole num chat do claude.ai e traga a resposta em Colar resposta.";
+
+async function renderNiches(el, ctx) {
+  const channels = await api.get("/channels");
+  const f = { market: sessionStorage.getItem("studio.niches.market") || "", hidden: false };
+  let data = null;
+  const chOpts = [["", "— geral —"], ...channels.filter((c) => c.can_edit !== false).map((c) => [c.id, c.name])];
+
+  const nicheHtml = (n) => `<li><div class="grow">
+      <div class="row" style="gap:6px"><b>${esc(n.ai_name || n.name)}</b>
+        ${n.ai_name ? `<span class="badge info" title="Nome dado pela IA">🤖 SUGESTÃO DA IA</span> <span class="tag">termo: ${esc(n.name)}</span>` : `<span class="badge">SEM NOME DA IA</span>`}
+        <span class="tag">${esc(n.market_name)}</span>${n.category_name ? ` <span class="tag">${esc(n.category_name)}</span>` : ""}</div>
+      <small>${n.videos} vídeos de ${n.channels.length} canais · ${fmtNum(n.views)} views${n.ratio_avg != null ? ` · média ${x(n.ratio_avg)} a mediana do canal` : ""} · ${fmtDateTime(n.updated_at)}</small>
+      ${n.terms.length > 1 ? `<div><small>Termos: ${n.terms.map(esc).join(" · ")}</small></div>` : ""}
+      <div><small>Canais: ${n.channels.map((c) => `<a href="#/radar/${c.id}">${esc(c.title)}</a>`).join(" · ")}</small></div>
+      <ul class="list" style="margin:6px 0">${n.examples.map((e) => `<li style="padding:4px 8px"><div class="grow">
+        <a href="https://www.youtube.com/watch?v=${esc(e.youtube_id)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>
+        <small>${fmtNum(e.views)} views${e.ratio != null ? ` · ${x(e.ratio)}` : ""}</small></div></li>`).join("")}</ul>
+      ${n.patterns.length ? `<div class="dim"><small>Padrões de título (IA):</small> ${n.patterns.map((p) => `<span class="tag">${esc(p)}</span>`).join(" ")}</div>` : ""}
+      ${n.topics.length ? `<div class="row" style="gap:4px;flex-wrap:wrap;margin-top:6px"><small class="dim">Temas sugeridos (IA):</small>
+        ${n.topics.map((t, i) => `<button class="btn sm" data-topic="${n.id}:${i}" title="Guardar no banco de ideias">💡 ${esc(t)}</button>`).join("")}</div>` : ""}
+    </div>
+    <div class="row" style="gap:4px">
+      <button class="btn sm" data-topic="${n.id}:-1" title="Ideia com outro tema">💡</button>
+      <button class="btn sm ghost" data-hide="${n.id}">${n.hidden ? "Mostrar" : "Esconder"}</button></div></li>`;
+
+  const paint = () => {
+    el.innerHTML = `
+      <div class="crumbs"><a href="#/room">SALA DO DIRETOR</a> › <a href="#/ideas/outliers">IDEIAS & RADAR</a> › SUBNICHOS</div>
+      <div class="page-head"><h1>🧩 SUBNICHOS</h1>
+        <div class="row" style="gap:4px"><a class="btn ghost" href="#/radar">Canais analisados</a><a class="btn ghost" href="#/ideas/outliers">Pesquisas e outliers</a></div></div>
+      <p class="dim">No fim de cada pesquisa, o Radar junta os vídeos de canais diferentes que repetem o mesmo par de palavras no título
+        (pelo menos 3 vídeos de 2 canais). Isso é só contagem. Depois a IA dá um nome legível, os padrões de título e 3 temas novos:
+        tudo marcado como sugestão. Um tema vira ideia com os vídeos de exemplo como referência.</p>
+      ${data.pending_ai ? `<section class="panel" style="margin-bottom:12px">
+        <div class="row between" style="gap:8px"><b>🤖 ${data.pending_ai} subnicho${data.pending_ai === 1 ? "" : "s"} esperando nome da IA</b>
+          <div class="row" style="gap:4px"><button class="btn sm primary" data-ai-run>Nomear com IA</button>
+            <button class="btn sm" data-ai-copy title="Cole num chat do claude.ai">📋 Copiar prompt</button>
+            <button class="btn sm" data-ai-paste>Colar resposta</button></div></div>
+        <small class="dim">${AI_HELP}</small></section>` : ""}
+      <div class="row" style="gap:8px;margin-bottom:8px">
+        <select data-market aria-label="Mercado" style="max-width:260px"><option value="">Todos os mercados</option>
+          ${data.markets.map((m) => `<option value="${esc(m)}" ${f.market === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
+        <nav class="pf-filter"><button class="btn sm ${f.hidden ? "" : "active"}" data-show="0">Visíveis</button>
+          <button class="btn sm ${f.hidden ? "active" : ""}" data-show="1">Escondidos (${data.hidden_count})</button></nav>
+      </div>
+      <section class="panel">${data.items.length ? `<ul class="list">${data.items.map(nicheHtml).join("")}</ul>`
+        : `<p class="empty">${f.hidden ? "Nenhum subnicho escondido." : "Nenhum subnicho ainda. Eles aparecem no fim das pesquisas Rápida, Profunda e Personalizada."}</p>`}</section>`;
+  };
+  const load = async () => { data = await api.get("/radar/niches", { market: f.market, hidden: f.hidden }); paint(); };
+  await load();
+
+  el.addEventListener("change", (e) => {
+    if (!e.target.matches("[data-market]")) return;
+    f.market = e.target.value;
+    sessionStorage.setItem("studio.niches.market", f.market);
+    load().catch(toastErr);
+  });
+  el.addEventListener("click", async (e) => {
+    const t = e.target;
+    try {
+      const show = t.closest("[data-show]");
+      if (show) { f.hidden = show.dataset.show === "1"; return await load(); }
+      if (t.closest("[data-ai-run]")) {
+        const r = await api.post("/radar/niches/ai-run").catch((err) => {
+          throw new Error(/credencial/i.test(err.message) ? AI_HELP : err.message);
+        });
+        toast(`${r.named} subnicho(s) nomeados pela IA`, "xp"); return await load();
+      }
+      if (t.closest("[data-ai-copy]")) return copyText((await api.post("/radar/niches/ai-prompt")).text);
+      if (t.closest("[data-ai-paste]")) {
+        const ok = await formModal({ title: "Colar a resposta da IA", submitLabel: "Gravar nomes",
+          fields: [{ name: "resposta", label: "Resposta do claude.ai (o bloco ```json)", type: "textarea", required: true }],
+          onSubmit: (v) => api.post("/radar/niches/ai-answer", { resposta: v.resposta }) });
+        if (ok) { toast(`${ok.named} subnicho(s) nomeados${ok.ignored.length ? ` · ${ok.ignored.length} ignorado(s)` : ""}`, "xp"); await load(); }
+        return;
+      }
+      const hide = t.closest("[data-hide]");
+      if (hide) {
+        const n = data.items.find((i) => i.id === Number(hide.dataset.hide));
+        await api.patch(`/radar/niches/${n.id}`, { hidden: !n.hidden });
+        toast(n.hidden ? "Subnicho de volta à lista" : "Subnicho escondido"); return await load();
+      }
+      const tp = t.closest("[data-topic]");
+      if (tp) {
+        const [id, i] = tp.dataset.topic.split(":").map(Number);
+        const n = data.items.find((x) => x.id === id);
+        const ok = await formModal({ title: "💡 Guardar no banco de ideias", submitLabel: "Guardar",
+          fields: [{ name: "topic", label: "Tema da ideia", value: i >= 0 ? n.topics[i] : "", required: true, full: true },
+            { name: "channel_id", label: "Canal / time", type: "select", numeric: true, value: "", options: chOpts }],
+          onSubmit: (v) => api.post(`/radar/niches/${id}/idea`, { topic: v.topic, channel_id: v.channel_id || null }) });
+        if (ok) toast("Guardado no banco de ideias (com os vídeos de exemplo)", "xp");
       }
     } catch (err) { toastErr(err); }
   });

@@ -6,6 +6,7 @@ from fastapi import APIRouter, BackgroundTasks
 from .. import schemas as s
 from ..services import permissions as perm
 from ..services import radar as radar_svc
+from ..services import radar_niches as niches_svc
 from ..services import youtube as yt_svc
 from .deps import DB, Me
 
@@ -37,8 +38,9 @@ def create_search(body: s.RadarSearchIn, background: BackgroundTasks, db: DB, me
         saved = radar_svc.RadarChannelRepo(db).count(radar_svc.or_(radar_svc.RadarChannel.favorite.is_(True),
                                                                      radar_svc.RadarChannel.watch.is_(True)))
         lang = body.language or radar_svc.TERMS["idioma_do_pais"].get(body.country.upper(), "pt")
+        mc = body.max_channels or (radar_svc.DEEP["max_channels"] if body.kind == "profundo" else 30)
         return {"units": radar_svc.estimate(body.kind, body.category, lang, body.terms, body.links, body.pages,
-                                            body.max_channels, saved), "quota": radar_svc.quota(db)}
+                                            mc, saved), "quota": radar_svc.quota(db)}
     yt_svc.client()  # sem chave: avisa já, antes de criar a pesquisa
     out = radar_svc.create_search(db, data, me)
     background.add_task(radar_svc.run_search, db.get_bind(), out["id"])
@@ -106,3 +108,44 @@ def video_idea(video_id: int, body: s.RadarVideoActionIn, db: DB, me: Me):
     if body.channel_id:
         perm.require_channel(db, me, body.channel_id)
     return radar_svc.video_to_idea(db, video_id, body.channel_id, me)
+
+
+# ---------------------------------------------------------------- subnichos (fase 2)
+@router.get("/niches")
+def niches(db: DB, market: str = "", search_id: int | None = None, hidden: bool = False):
+    return niches_svc.list_niches(db, market, search_id, hidden)
+
+
+@router.post("/niches/ai-prompt")
+def niches_ai_prompt(db: DB, me: Me):
+    """Modo manual: o texto para colar num chat do claude.ai (subnichos sem nome)."""
+    return niches_svc.ai_prompt(db)
+
+
+@router.post("/niches/ai-answer")
+def niches_ai_answer(body: s.RadarNicheAiIn, db: DB, me: Me):
+    return niches_svc.ai_answer(db, body.resposta)
+
+
+@router.post("/niches/ai-run")
+def niches_ai_run(db: DB, me: Me):
+    """Com credencial da Anthropic: nomeia os subnichos pendentes agora."""
+    return niches_svc.ai_run(db)
+
+
+@router.post("/searches/{search_id}/niches")
+def niches_recompute(search_id: int, db: DB, me: Me):
+    """Agrupa de novo os subnichos de uma pesquisa concluída (não gasta cota)."""
+    return niches_svc.recompute(db, search_id)
+
+
+@router.patch("/niches/{niche_id}")
+def niche_patch(niche_id: int, body: s.RadarNichePatch, db: DB, me: Me):
+    return niches_svc.set_hidden(db, niche_id, body.hidden)
+
+
+@router.post("/niches/{niche_id}/idea", status_code=201)
+def niche_idea(niche_id: int, body: s.RadarNicheIdeaIn, db: DB, me: Me):
+    if body.channel_id:
+        perm.require_channel(db, me, body.channel_id)
+    return niches_svc.to_idea(db, niche_id, body.topic, body.channel_id, me)

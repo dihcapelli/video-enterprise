@@ -787,14 +787,14 @@ class InsightPatch(BaseModel):
 
 # ---------- Radar ----------
 class RadarSearchIn(BaseModel):
-    kind: Literal["rapido", "personalizado", "atualizar"] = "rapido"
+    kind: Literal["rapido", "profundo", "personalizado", "atualizar"] = "rapido"
     country: str = Field(default="BR", max_length=2)
     language: str | None = Field(default=None, max_length=5)
     category: str = Field(default="", max_length=30)
     terms: list[str] = Field(default_factory=list, max_length=10)
     links: list[str] = Field(default_factory=list, max_length=50)
     pages: int = Field(default=1, ge=1, le=3)
-    max_channels: int = Field(default=30, ge=5, le=100)
+    max_channels: int | None = Field(default=None, ge=5, le=100)  # vazio: 30 (Profundo: 60)
     min_ratio: float = Field(default=5.0, ge=1.5, le=100)  # corte dos vídeos longos
     min_ratio_short: float = Field(default=10.0, ge=1.5, le=1000)  # corte dos Shorts
     ai_check: bool = True  # IA confere o tema antes de criar os outliers
@@ -812,6 +812,19 @@ class RadarChannelPatch(BaseModel):
     favorite: bool | None = None
     watch: bool | None = None
     notes: str | None = Field(default=None, max_length=4000)
+
+
+class RadarNicheAiIn(BaseModel):
+    resposta: str = Field(min_length=2, max_length=200_000)  # JSON colado do claude.ai
+
+
+class RadarNichePatch(BaseModel):
+    hidden: bool
+
+
+class RadarNicheIdeaIn(BaseModel):
+    topic: str = Field(min_length=1, max_length=200)
+    channel_id: int | None = None
 
 
 class RadarVideoActionIn(BaseModel):

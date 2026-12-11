@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from ..services import notifications as notif_svc
+from ..services import push as push_svc
 from .deps import DB, Me
 
 router = APIRouter(tags=["avisos"])
@@ -60,3 +61,50 @@ def types(db: DB, me: Me):
 @router.put("/notifications/prefs")
 def set_prefs(body: PrefsIn, db: DB, me: Me):
     return {"categories": notif_svc.CATEGORIES, "types": notif_svc.set_prefs(db, me, body.prefs)}
+
+
+# ---------------------------------------------------------------- avisos no celular (web push)
+class PushKeysIn(BaseModel):
+    p256dh: str = Field(min_length=1, max_length=200)
+    auth: str = Field(min_length=1, max_length=100)
+
+
+class PushSubIn(BaseModel):
+    endpoint: str = Field(min_length=10, max_length=800)
+    keys: PushKeysIn
+    device: str = Field(default="", max_length=80)
+
+
+class PushOffIn(BaseModel):
+    endpoint: str = Field(min_length=10, max_length=800)
+
+
+@router.get("/push")
+def push_status(db: DB, me: Me):
+    """Chave pública, aparelhos inscritos e o liga/desliga de cada tipo no celular."""
+    return push_svc.status(db, me)
+
+
+@router.post("/push/subscribe", status_code=201)
+def push_subscribe(body: PushSubIn, db: DB, me: Me):
+    return push_svc.subscribe(db, me, body.endpoint, body.keys.p256dh, body.keys.auth, body.device)
+
+
+@router.post("/push/unsubscribe", status_code=204)
+def push_unsubscribe(body: PushOffIn, db: DB, me: Me):
+    push_svc.unsubscribe(db, me, endpoint=body.endpoint)
+
+
+@router.delete("/push/devices/{sub_id}", status_code=204)
+def push_delete(sub_id: int, db: DB, me: Me):
+    push_svc.unsubscribe(db, me, sub_id=sub_id)
+
+
+@router.post("/push/test")
+def push_test(db: DB, me: Me):
+    return push_svc.send_test(db, me)
+
+
+@router.put("/push/prefs")
+def push_prefs(body: PrefsIn, db: DB, me: Me):
+    return {"types": push_svc.set_prefs(db, me, body.prefs)}

@@ -127,6 +127,10 @@ class RadarCallRepo(Repository[m.RadarCall]):
     model = m.RadarCall
 
 
+class RadarNicheRepo(Repository[m.RadarNiche]):
+    model = m.RadarNiche
+
+
 class TaskRepo(Repository[m.Task]):
     model = m.Task
 
@@ -182,4 +186,8 @@ class NotificationRepo(Repository[m.Notification]):
 
 class NotificationPrefRepo(Repository[m.NotificationPref]):
     model = m.NotificationPref
+
+
+class PushSubscriptionRepo(Repository[m.PushSubscription]):
+    model = m.PushSubscription
 
