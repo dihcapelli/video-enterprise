@@ -115,6 +115,8 @@ Menu **TI & IA** → **+ Novo agente** → escolha um modelo pronto (gerador de 
 | Script | Executa um arquivo de `agents/scripts` (Python ou outro), recebendo a entrada no stdin e o contexto em `STUDIO_CONTEXT` |
 | Manual | Procedimento/checklist registrado como execução |
 
+> ⚠️ **Webhook para o próprio computador ou rede interna.** Por segurança, agentes Webhook só chamam endereços públicos. URLs como `http://localhost:5678` (n8n), `http://127.0.0.1:11434` (Ollama) ou `http://192.168.x.x` são recusadas com o aviso "Webhook bloqueado: … é um endereço interno". Em instalação local, para liberar, coloque `WEBHOOK_ALLOW_PRIVATE=1` no `.env` e reinicie o Studio. **No Render, não ative**: deixe a variável ausente ou `0`. O endereço `169.254.x.x` (metadados da nuvem) fica bloqueado sempre.
+
 | Trabalhador (Ollama/API) | Agente do orquestrador: plano, ferramentas autorizadas e loop de execução (ver abaixo) |
 
 O resultado pode virar **nota** ou **tarefa** num módulo. Agentes com intervalo rodam sozinhos enquanto o Studio estiver aberto. Chaves e tokens **nunca** são gravados no banco: só o nome da variável de ambiente.
