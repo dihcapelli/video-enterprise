@@ -85,12 +85,14 @@ class StageIn(BaseModel):
     sla_days: int = Field(default=3, ge=0, le=365)
     xp_reward: int = Field(default=10, ge=0, le=10000)
     position: int | None = None
+    agent_id: int | None = None
 
 
 class StagePatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=60)
     sla_days: int | None = Field(default=None, ge=0, le=365)
     xp_reward: int | None = Field(default=None, ge=0, le=10000)
+    agent_id: int | None = None  # enviar null desliga o agente da etapa
 
 
 class StageOut(ORM):
@@ -100,6 +102,7 @@ class StageOut(ORM):
     position: int
     sla_days: int
     xp_reward: int
+    agent_id: int | None = None
 
 
 class PipelineIn(InModel):
@@ -183,6 +186,7 @@ class ChannelIn(InModel):
     priority: Priority = "medium"
     tags: list[str] = Field(default_factory=list)
     notes: str = ""
+    briefing: dict = Field(default_factory=dict)
     director_id: int | None = None
     pipeline_id: int | None = None
     platforms: list[PlatformIn] = Field(default_factory=list)
@@ -199,6 +203,7 @@ class ChannelPatch(BaseModel):
     priority: Priority | None = None
     tags: list[str] | None = None
     notes: str | None = None
+    briefing: dict | None = None
     director_id: int | None = None
 
     _tags = field_validator("tags", mode="before")(_norm_tags)
@@ -213,6 +218,7 @@ class ChannelOut(BaseModel):
     priority: str
     tags: list[str]
     notes: str
+    briefing: dict = Field(default_factory=dict)
     director_id: int | None
     collaborators: list[int] = Field(default_factory=list)
     pipeline_id: int | None
@@ -235,6 +241,9 @@ class CollaboratorsIn(BaseModel):
 
 
 # ---------- Produção ----------
+ItemFormat = Literal["", "longo", "short", "longo+short"]
+
+
 class ItemIn(InModel):
     channel_id: int
     platform_id: int | None = None
@@ -244,6 +253,7 @@ class ItemIn(InModel):
     priority: Priority = "medium"
     due_date: date | None = None
     stage_id: int | None = None
+    format: ItemFormat = ""
 
 
 class ItemPatch(BaseModel):
@@ -255,6 +265,7 @@ class ItemPatch(BaseModel):
     due_date: date | None = None
     published_url: str | None = Field(default=None, max_length=300)
     published_at: date | None = None
+    format: ItemFormat | None = None
 
 
 class BlockIn(BaseModel):
@@ -283,6 +294,7 @@ class ItemOut(ORM):
     completed_at: datetime | None
     published_url: str = ""
     published_at: date | None = None
+    format: str = ""
     comments: int = 0
     alerts: list[dict] = Field(default_factory=list)
     can_edit: bool = False
@@ -290,6 +302,26 @@ class ItemOut(ORM):
 
 class CommentIn(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
+
+
+# ---------- Esteira com IA por etapa ----------
+class StageWorkIn(BaseModel):
+    feedback: str = Field(default="", max_length=4000)
+
+
+class PasteIn(BaseModel):
+    resposta: str | None = None  # texto colado do claude.ai (modo manual)
+    objeto: dict | None = None  # saída escrita direto por um diretor ("já tenho isso")
+    feedback: str = Field(default="", max_length=4000)
+
+
+class OutputEditIn(BaseModel):
+    content: dict
+
+
+class ApproveIn(BaseModel):
+    choice: dict = Field(default_factory=dict)  # pesquisa: {"ideia": i}; embalagem: {"titulo": i, "thumb": j}
+    use_title: bool = True  # usar a ideia/título escolhido como título do card
 
 
 class AdvanceOut(BaseModel):

@@ -132,6 +132,22 @@ TEMPLATES = [
                 "ferramentas": ["analisar_texto", "comparar_textos", "gerar_relatorio"],
                 "passos_execucao": ["Analisar a entrada", "Comparar os documentos", "Montar o relatório final"],
                 "criterio_conclusao": "Relatório com todas as divergências encontradas entregue.", "max_steps": 6}},
+    # Salas da esteira com IA (prompts em app/prompts/salas). Ligue cada uma a uma etapa do pipeline.
+    {"key": "sala_pesquisa", "name": "Sala de Pesquisa", "kind": "agent", "runner": "llm",
+     "description": "Esteira: ideias de vídeo para o canal, com as três mais fortes recomendadas.",
+     "config": {"room": "pesquisa"}},
+    {"key": "sala_roteiro", "name": "Sala de Roteiro", "kind": "agent", "runner": "llm",
+     "description": "Esteira: roteiro longo + Short, com fontes, [VISUAL] e pontos [DIRETOR].",
+     "config": {"room": "roteiro", "max_tokens": 32000}},
+    {"key": "sala_embalagem", "name": "Sala de Embalagem", "kind": "agent", "runner": "llm",
+     "description": "Esteira: 5 títulos, 3 conceitos de thumb e o prompt de imagem.",
+     "config": {"room": "embalagem"}},
+    {"key": "sala_producao", "name": "Sala de Produção (animação 2D)", "kind": "agent", "runner": "llm",
+     "description": "Esteira: biblioteca de assets e lista de cenas com narração e prompts de imagem.",
+     "config": {"room": "producao", "max_tokens": 32000}},
+    {"key": "sala_publicacao", "name": "Sala de Publicação", "kind": "agent", "runner": "llm",
+     "description": "Esteira: descrição, capítulos, tags, legenda do Short e checklist final.",
+     "config": {"room": "publicacao"}},
     {"key": "checklist", "name": "Procedimento manual / checklist", "kind": "automation", "runner": "manual",
      "description": "Documente um processo e registre cada vez que ele for feito.",
      "config": {"instructions": "1. ...\n2. ...\n3. ..."}},
@@ -341,7 +357,14 @@ def duplicate(session: Session, agent_id: int, director_id: int | None) -> dict:
 
 
 def delete(session: Session, agent_id: int) -> None:
-    AgentRepo(session).delete(get(session, agent_id))
+    from sqlalchemy import update as sql_update
+
+    from ..models import PipelineStage
+
+    a = get(session, agent_id)
+    # Bancos migrados não têm a FK de pipeline_stages.agent_id: a etapa volta a ser manual.
+    session.execute(sql_update(PipelineStage).where(PipelineStage.agent_id == a.id).values(agent_id=None))
+    AgentRepo(session).delete(a)
     session.commit()
 
 
@@ -548,7 +571,11 @@ def _run_builtin(session, a, cfg, ctx) -> str:
     raise Invalid(f"Ação interna desconhecida: {action}")
 
 
-def _run_llm(session, a, cfg, ctx) -> str:
+def claude_call(cfg: dict, params: dict):
+    """Chama a API da Anthropic com a credencial do agente e traduz os erros para o diretor.
+
+    `cfg` é a configuração do runner llm (modelo, variável da chave, effort, fallbacks);
+    `params` traz messages/system/tools. Devolve a resposta do SDK (já sem recusa)."""
     try:
         import anthropic
     except ImportError as e:  # pragma: no cover
@@ -557,18 +584,8 @@ def _run_llm(session, a, cfg, ctx) -> str:
     key = os.getenv(env_name) if env_name else None
     # Sem a variável, o SDK ainda resolve credenciais sozinho (ANTHROPIC_API_KEY, `ant auth login`...).
     client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
-    prompt = render(cfg.get("prompt_template") or "{{input}}", ctx).strip()
-    if not prompt:
-        raise Invalid("O prompt ficou vazio: preencha o modelo de prompt ou o texto de entrada")
     model = cfg.get("model") or DEFAULT_MODEL
-    params = {
-        "model": model,
-        "max_tokens": int(cfg.get("max_tokens") or 16000),
-        "messages": [{"role": "user", "content": prompt}],
-    }
-    system = render(cfg.get("system_prompt") or "", ctx).strip()
-    if system:
-        params["system"] = system
+    params = {"model": model, "max_tokens": int(cfg.get("max_tokens") or 16000), **params}
     if cfg.get("effort"):
         params["output_config"] = {"effort": cfg["effort"]}
     try:
@@ -594,6 +611,18 @@ def _run_llm(session, a, cfg, ctx) -> str:
     if resp.stop_reason == "refusal":
         detail = getattr(resp, "stop_details", None)
         raise Invalid(f"O modelo recusou o pedido ({getattr(detail, 'category', None) or 'sem categoria'}).")
+    return resp
+
+
+def _run_llm(session, a, cfg, ctx) -> str:
+    prompt = render(cfg.get("prompt_template") or "{{input}}", ctx).strip()
+    if not prompt:
+        raise Invalid("O prompt ficou vazio: preencha o modelo de prompt ou o texto de entrada")
+    params: dict = {"messages": [{"role": "user", "content": prompt}]}
+    system = render(cfg.get("system_prompt") or "", ctx).strip()
+    if system:
+        params["system"] = system
+    resp = claude_call(cfg, params)
     text = "\n".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
     if resp.stop_reason == "max_tokens":
         text += "\n\n[resposta cortada: aumente max_tokens]"

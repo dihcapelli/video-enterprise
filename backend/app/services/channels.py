@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from sqlalchemy.orm import Session
 
 from ..models import Channel, ChannelCollaborator, ChannelPlatform, ProductionItem
@@ -13,6 +15,7 @@ from ..repositories import (
 from . import alerts as alerts_svc
 from . import pipelines as pipelines_svc
 from . import platforms as platforms_svc
+from . import stage_ai
 from .errors import Invalid, NotFound
 
 
@@ -39,6 +42,7 @@ def to_out(session: Session, c: Channel, alerts: list[dict] | None = None, colla
         "priority": c.priority,
         "tags": tags_of(c),
         "notes": c.notes,
+        "briefing": stage_ai.parse_briefing(c.briefing),
         "director_id": c.director_id,
         "collaborators": collaborators if collaborators is not None else CollaboratorRepo(session).of_channel(c.id),
         "pipeline_id": c.pipeline_id,
@@ -113,6 +117,7 @@ def create(session: Session, data: dict) -> dict:
     platforms = data.pop("platforms", None) or []
     collaborators = data.pop("collaborators", None) or []
     data["tags"] = ",".join(data.get("tags") or [])
+    data["briefing"] = json.dumps(stage_ai.clean_briefing(data.get("briefing")), ensure_ascii=False)
     if platforms:
         data["platform"] = platforms[0]["platform"]
     c = ChannelRepo(session).create(**data)
@@ -133,6 +138,8 @@ def update(session: Session, channel_id: int, data: dict, fields_set: set[str]) 
         _check_director(session, changes["director_id"])
     if "tags" in changes:
         changes["tags"] = ",".join(changes["tags"] or [])
+    if "briefing" in changes:
+        changes["briefing"] = json.dumps(stage_ai.clean_briefing(changes["briefing"]), ensure_ascii=False)
     for k in ("name", "platform", "niche", "status", "priority", "notes"):
         if k in changes and changes[k] is None:
             changes.pop(k)

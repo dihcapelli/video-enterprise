@@ -83,6 +83,9 @@ ADDED_COLUMNS = [
     ("tasks", "created_by", "INTEGER"),
     ("production_items", "published_url", "VARCHAR(300) NOT NULL DEFAULT ''"),
     ("production_items", "published_at", "DATE"),
+    ("pipeline_stages", "agent_id", "INTEGER"),
+    ("channels", "briefing", "TEXT NOT NULL DEFAULT '{}'"),
+    ("production_items", "format", "VARCHAR(20) NOT NULL DEFAULT ''"),
 ]
 
 

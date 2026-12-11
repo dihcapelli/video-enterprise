@@ -77,6 +77,8 @@ class PipelineStage(Base):
     position: Mapped[int] = mapped_column(Integer, default=0)
     sla_days: Mapped[int] = mapped_column(Integer, default=3)  # tempo máximo saudável na etapa
     xp_reward: Mapped[int] = mapped_column(Integer, default=10)  # XP ao concluir a etapa
+    # Agente (sala da esteira com IA) que trabalha nesta etapa. None = etapa manual.
+    agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), nullable=True)
 
     pipeline: Mapped[Pipeline] = relationship(back_populates="stages")
 
@@ -94,6 +96,9 @@ class Channel(Base):
     priority: Mapped[str] = mapped_column(String(10), default="medium")  # low|medium|high|critical
     tags: Mapped[str] = mapped_column(String(300), default="")  # separadas por vírgula
     notes: Mapped[str] = mapped_column(Text, default="")
+    # JSON com o que os agentes da esteira precisam saber do canal: tema, idioma, tom de voz,
+    # estilo visual, estilo de thumb, formatos e público.
+    briefing: Mapped[str] = mapped_column(Text, default="{}")
     director_id: Mapped[int | None] = mapped_column(
         ForeignKey("directors.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -158,6 +163,7 @@ class ProductionItem(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Depois de publicado: link do conteúdo no ar e a data em que foi ao ar.
+    format: Mapped[str] = mapped_column(String(20), default="")  # ""|longo|short|longo+short
     published_url: Mapped[str] = mapped_column(String(300), default="")
     published_at: Mapped[date | None] = mapped_column(Date, nullable=True)
 
@@ -186,6 +192,33 @@ class ItemHistory(Base):
     to_stage: Mapped[str] = mapped_column(String(120), default="")
     director_id: Mapped[int | None] = mapped_column(ForeignKey("directors.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class StageOutput(Base):
+    """Versão do trabalho de uma etapa na esteira com IA (gerada pelo agente, colada do claude.ai
+    ou escrita por um diretor). Aprovar uma versão conclui a etapa do item."""
+
+    __tablename__ = "stage_outputs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("production_items.id", ondelete="CASCADE"), index=True)
+    stage_id: Mapped[int | None] = mapped_column(ForeignKey("pipeline_stages.id", ondelete="SET NULL"), nullable=True)
+    stage_name: Mapped[str] = mapped_column(String(60), default="")
+    room: Mapped[str] = mapped_column(String(40), default="")  # pesquisa|roteiro|... ou stage:<id>
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    source: Mapped[str] = mapped_column(String(10), default="ia")  # ia|manual|diretor
+    agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), nullable=True)
+    feedback: Mapped[str] = mapped_column(Text, default="")
+    input_json: Mapped[str] = mapped_column(Text, default="")
+    output_raw: Mapped[str] = mapped_column(Text, default="")
+    output_json: Mapped[str] = mapped_column(Text, default="")
+    final_json: Mapped[str] = mapped_column(Text, default="")  # saída editada pelos diretores
+    status: Mapped[str] = mapped_column(String(10), default="draft")  # running|draft|approved|discarded|error
+    error: Mapped[str] = mapped_column(Text, default="")
+    director_id: Mapped[int | None] = mapped_column(ForeignKey("directors.id", ondelete="SET NULL"), nullable=True)
+    approved_by: Mapped[int | None] = mapped_column(ForeignKey("directors.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class Task(Base):

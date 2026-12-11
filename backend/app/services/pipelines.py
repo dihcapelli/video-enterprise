@@ -62,7 +62,7 @@ def create(session: Session, name: str, description: str = "", stages: list[dict
     source = []
     if clone_from:
         source = [
-            {"name": s.name, "sla_days": s.sla_days, "xp_reward": s.xp_reward}
+            {"name": s.name, "sla_days": s.sla_days, "xp_reward": s.xp_reward, "agent_id": s.agent_id}
             for s in get(session, clone_from).stages
         ]
     for i, st in enumerate(stages or source):
@@ -111,8 +111,16 @@ def delete(session: Session, pipeline_id: int) -> None:
 
 
 # ----- etapas -----
+def _check_agent(session: Session, agent_id: int | None) -> None:
+    from ..repositories import AgentRepo
+
+    if agent_id and not AgentRepo(session).get(agent_id):
+        raise Invalid("Agente inválido")
+
+
 def add_stage(session: Session, pipeline_id: int, data: dict) -> PipelineStage:
     p = get(session, pipeline_id)
+    _check_agent(session, data.get("agent_id"))
     stages = list(p.stages)
     pos = data.pop("position", None)
     pos = len(stages) if pos is None else max(0, min(pos, len(stages)))
@@ -133,8 +141,11 @@ def get_stage(session: Session, stage_id: int) -> PipelineStage:
 
 
 def update_stage(session: Session, stage_id: int, data: dict) -> PipelineStage:
+    """Campos None são ignorados, exceto agent_id (None desliga o agente da etapa)."""
     s = get_stage(session, stage_id)
-    StageRepo(session).update(s, **{k: v for k, v in data.items() if v is not None})
+    changes = {k: v for k, v in data.items() if v is not None or k == "agent_id"}
+    _check_agent(session, changes.get("agent_id"))
+    StageRepo(session).update(s, **changes)
     return s
 
 

@@ -2,6 +2,7 @@
 import { api } from "../api.js";
 import { LABELS, alertDot, confirmBox, esc, fmtDate, fmtDateTime, formModal, modal, pfChip, prioBadge, statusBadge, toast, toastErr } from "../ui.js";
 import { advanceItem, alertsList, directorOptions, itemAlertsHtml, lockBadge, toggleBlock, worstLevel } from "./shared.js";
+import { FORMAT_OPTIONS, stageWorkModal } from "./stage_ai.js";
 
 function itemForm(ctx, it = {}, platforms = []) {
   return [
@@ -12,6 +13,7 @@ function itemForm(ctx, it = {}, platforms = []) {
       options: directorOptions(ctx, "— do canal —") },
     { name: "priority", label: "Prioridade", type: "select", value: it.priority || "medium", options: Object.entries(LABELS.priority) },
     { name: "due_date", label: "Prazo de publicação", type: "date", value: it.due_date },
+    { name: "format", label: "Formato", type: "select", value: it.format || "", options: FORMAT_OPTIONS },
     { name: "description", label: "Notas / briefing", type: "textarea", value: it.description },
     // Depois de publicado (só na edição): link do conteúdo no ar e a data em que foi ao ar.
     ...(it.id ? [
@@ -72,7 +74,10 @@ async function talkModal(it) {
 // Arrastar (HTML5 drag-and-drop) só existe com mouse; no toque usa-se o botão ⇄.
 const CAN_DRAG = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
-function card(it, ctx, isFirst, platforms) {
+// Etapa com agente: o card ganha o botão da esteira com IA.
+const aiBtn = (it, stage) => (stage?.agent_id ? `<button class="btn sm" data-ai="${it.id}" title="Esteira com IA desta etapa" aria-label="Esteira com IA">🤖</button>` : "");
+
+function card(it, ctx, isFirst, platforms, stage) {
   const lvl = worstLevel(it.alerts);
   const pf = platforms.find((p) => p.id === it.platform_id);
   const ro = it.can_edit === false;
@@ -82,12 +87,13 @@ function card(it, ctx, isFirst, platforms) {
       <small>${it.director_id ? esc(ctx.directorName(it.director_id)) : "sem resp."}</small>
       ${it.due_date ? `<small>· ${fmtDate(it.due_date)}</small>` : ""}</div>
     ${itemAlertsHtml(it.alerts)}
-    ${ro ? `<div class="card-actions">${talkBtn(it)} ${lockBadge()}</div>` : `<div class="card-actions">
+    ${ro ? `<div class="card-actions">${aiBtn(it, stage)} ${talkBtn(it)} ${lockBadge()}</div>` : `<div class="card-actions">
       <button class="btn sm primary" data-adv="${it.id}" ${it.blocked ? "disabled" : ""} title="Concluir etapa e avançar">▶ Concluir</button>
       ${isFirst ? "" : `<button class="btn sm" data-back="${it.id}" title="Voltar etapa (retrabalho)">◀</button>`}
       <button class="btn sm" data-move="${it.id}" title="Mover para outra etapa (sem XP)">⇄</button>
       <button class="btn sm ${it.blocked ? "gold" : ""}" data-block="${it.id}">${it.blocked ? "Desbloquear" : "Bloquear"}</button>
       <button class="btn sm ghost" data-edit="${it.id}" aria-label="Editar">✎</button>
+      ${aiBtn(it, stage)}
       ${talkBtn(it)}
     </div>`}
   </article>`;
@@ -151,7 +157,7 @@ export async function render(el, params, ctx) {
         ${b.columns.map((col, idx) => `<section class="col" data-stage="${col.stage.id}">
           <div class="col-head"><h3>${idx + 1}. ${esc(col.stage.name)}</h3><span class="badge">${col.items.filter(show).length}</span></div>
           <div class="col-meta">SLA ${col.stage.sla_days}d · +${col.stage.xp_reward} XP</div>
-          ${col.items.filter(show).map((it) => card(it, ctx, idx === 0, ch.platforms)).join("") || `<p class="empty" style="padding:8px">—</p>`}
+          ${col.items.filter(show).map((it) => card(it, ctx, idx === 0, ch.platforms, col.stage)).join("") || `<p class="empty" style="padding:8px">—</p>`}
         </section>`).join("")}
       </div>
       <p class="dim" style="font-size:17px">Dica: "Concluir" finaliza a etapa e concede XP (uma vez por etapa). Arrastar um card (ou tocar em ⇄ no celular) só reposiciona, sem XP.</p>
@@ -214,6 +220,8 @@ export async function render(el, params, ctx) {
           actions: [...el._stages.map((st, i) => ({ label: `${i + 1}. ${st.name}`, cls: st.id === it.stage_id ? "gold" : "", value: st.id })),
             { label: "Cancelar", cls: "ghost", value: false }] });
         if (stageId && stageId !== it.stage_id) { await api.post(`/items/${it.id}/move`, { stage_id: stageId }); load(); }
+      } else if (t.closest("[data-ai]")) {
+        if (await stageWorkModal(Number(t.closest("[data-ai]").dataset.ai), ctx)) load();
       } else if (t.closest("[data-talk]")) {
         if (await talkModal(find(t.closest("[data-talk]").dataset.talk))) load();
       } else if (t.closest("[data-block]")) {

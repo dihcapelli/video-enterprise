@@ -5,6 +5,7 @@ import {
   LABELS, alertDot, confirmBox, esc, fmtDate, fmtMetric, fmtMoney, formModal, pfChip, pfColor,
   prioBadge, statusBadge, tagList, toast, toastErr,
 } from "../ui.js";
+import { briefingModal } from "./stage_ai.js";
 import { advanceItem, alertsList, bindTasks, collabModal, directorChips, directorOptions, itemAlertsHtml, lockBadge, newTask, taskRow } from "./shared.js";
 
 const PLATFORM_OPTS = Object.entries(LABELS.platform);
@@ -198,7 +199,7 @@ async function renderDept(el, id, ctx) {
             ${canEdit ? "" : `<div>${lockBadge()} <small class="dim">Você vê tudo; só ${esc(ctx.directorName(c.director_id))}${c.collaborators.length ? " e os collabs" : ""} editam.</small></div>`}
             <small>Pipeline: <a href="#/pipelines/${eff.id}">${esc(eff.name)}</a> ${c.uses_custom_pipeline ? "(específico)" : "(padrão)"}</small>
             <div class="row"><a class="btn sm primary" href="#/production/${c.id}">Quadro</a>
-              ${canEdit ? `<button class="btn sm" data-edit>Editar</button>` : ""}${c.can_manage ? `<button class="btn sm danger" data-del>Excluir</button>` : ""}</div>
+              ${canEdit ? `<button class="btn sm" data-edit>Editar</button><button class="btn sm" data-briefing title="O que os agentes da esteira sabem do canal">🤖 Briefing da IA</button>` : ""}${c.can_manage ? `<button class="btn sm danger" data-del>Excluir</button>` : ""}</div>
           </div>
         </div>
 
@@ -254,6 +255,8 @@ async function renderDept(el, id, ctx) {
       if (t.closest("[data-edit]")) {
         if (await formModal({ title: "Editar canal / time", fields: channelForm(ctx, c, facets, pipelines),
           onSubmit: (d) => api.patch(`/channels/${id}`, d) })) load();
+      } else if (t.closest("[data-briefing]")) {
+        if (await briefingModal(c)) { toast("Briefing salvo"); load(); }
       } else if (t.closest("[data-del]")) {
         if (await confirmBox(`Excluir "${c.name}", suas plataformas e todos os itens de produção?`, "Excluir")) {
           await api.del(`/channels/${id}`); ctx.go("#/channels");

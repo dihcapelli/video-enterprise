@@ -83,6 +83,10 @@ class ItemHistoryRepo(Repository[m.ItemHistory]):
     model = m.ItemHistory
 
 
+class StageOutputRepo(Repository[m.StageOutput]):
+    model = m.StageOutput
+
+
 class TaskRepo(Repository[m.Task]):
     model = m.Task
 

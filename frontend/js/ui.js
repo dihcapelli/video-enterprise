@@ -112,7 +112,8 @@ export function modal({ title, body, actions = [], onMount, wide = false }) {
       <div class="actions">${actions.map((a, i) => `<button class="btn ${a.cls || ""}" data-act="${i}">${esc(a.label)}</button>`).join("")}</div>
     </div>`;
     const close = (v) => { back.remove(); document.removeEventListener("keydown", onKey); resolve(v); };
-    const onKey = (e) => { if (e.key === "Escape") close(null); };
+    // Esc fecha só o modal de cima (um modal pode abrir outro, ex.: confirmar dentro de um formulário).
+    const onKey = (e) => { if (e.key === "Escape" && root.lastElementChild === back) close(null); };
     document.addEventListener("keydown", onKey);
     back.addEventListener("click", async (e) => {
       if (e.target === back || e.target.closest("[data-close]")) return close(null);

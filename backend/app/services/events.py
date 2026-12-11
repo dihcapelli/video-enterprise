@@ -55,7 +55,7 @@ def item_comment(session: Session, it: dict, actor: int, comment: dict) -> None:
                link=f"#/production/{it['channel_id']}", ref=f"item:{it['id']}:comment:{comment['id']}")
 
 
-ITEM_FIELDS = {"title": "título", "description": "briefing", "priority": "prioridade", "due_date": "prazo",
+ITEM_FIELDS = {"title": "título", "description": "briefing", "format": "formato", "priority": "prioridade", "due_date": "prazo",
                "platform_id": "plataforma", "published_url": "link publicado", "published_at": "data em que foi ao ar"}
 
 

@@ -30,8 +30,9 @@ def to_out(session: Session, item: ProductionItem, cfg: dict | None = None, comm
     data = {c: getattr(item, c) for c in (
         "id", "channel_id", "platform_id", "stage_id", "title", "description", "director_id", "priority",
         "due_date", "blocked", "blocked_reason", "status", "stage_entered_at", "created_at",
-        "completed_at", "published_url", "published_at")}
+        "completed_at", "published_url", "published_at", "format")}
     data["published_url"] = data["published_url"] or ""
+    data["format"] = data["format"] or ""
     data["comments"] = comments if comments is not None else item_talk.comment_counts(session, [item.id]).get(item.id, 0)
     data["alerts"] = alerts_svc.item_alerts(item, stage, cfg)
     return data
@@ -67,7 +68,7 @@ def board(session: Session, channel_id: int) -> dict:
     for s in p.stages:
         cols.append({
             "stage": {"id": s.id, "name": s.name, "position": s.position,
-                      "sla_days": s.sla_days, "xp_reward": s.xp_reward},
+                      "sla_days": s.sla_days, "xp_reward": s.xp_reward, "agent_id": s.agent_id},
             "items": [i for i in items if (i["stage_id"] or first) == s.id],
         })
     done = list_items(session, channel_id=channel_id, status="done")[-10:]
@@ -105,7 +106,7 @@ def create(session: Session, data: dict) -> dict:
 def update(session: Session, item_id: int, data: dict, fields_set: set[str]) -> dict:
     it = get(session, item_id)
     changes = {k: v for k, v in data.items() if k in fields_set}
-    for k in ("title", "priority", "description"):
+    for k in ("title", "priority", "description", "format"):
         if k in changes and changes[k] is None:
             changes.pop(k)
     if "platform_id" in changes:

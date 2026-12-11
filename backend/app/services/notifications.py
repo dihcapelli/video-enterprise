@@ -66,6 +66,7 @@ _T = {
     "agent_created": ("Novo agente no time", "times", ("time",), True, "Um agente/automação é criado num time seu"),
     "agent_failed": ("Agente com erro", "times", ("time", "pessoa"), True, "Uma execução de agente termina em erro (inclusive agendada)"),
     # ---- para você
+    "stage_ai_ready": ("Versão da IA pronta", "voce", ("pessoa",), True, "O agente de uma etapa termina (ou falha) a versão que você pediu"),
     "item_assigned": ("Item atribuído a você", "voce", ("pessoa",), True, "Você vira responsável por um item"),
     "task_assigned": ("Tarefa atribuída a você", "voce", ("pessoa",), True, "Você vira responsável por uma tarefa"),
     "direct_message": ("Mensagem direta", "voce", ("pessoa",), True, "Um diretor te envia uma mensagem pelas caixas de correio do escritório"),

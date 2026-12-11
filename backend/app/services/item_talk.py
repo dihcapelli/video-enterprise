@@ -20,6 +20,7 @@ ACTIONS = {
     "back": "voltou para retrabalho",
     "moved": "moveu o item",
     "reopened": "reabriu o item",
+    "renamed": "trocou o título",
 }
 
 

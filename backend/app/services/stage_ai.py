@@ -1,0 +1,597 @@
+"""Esteira com IA por etapa.
+
+Cada etapa do pipeline pode ter um agente (runner llm) ligado a ela. Agentes das "salas"
+(pesquisa, roteiro, embalagem, producao, publicacao) usam os prompts de app/prompts/salas,
+herdados do hub-canais. Cada rodada vira uma versão (StageOutput) do item naquela etapa:
+
+- gerada pela API da Anthropic, com a ferramenta `entregar` obrigatória (saída sempre JSON);
+- colada do claude.ai (modo manual: o Studio monta o prompt, o diretor cola a resposta);
+- escrita direto por um diretor ("já tenho isso").
+
+Aprovar uma versão grava a escolha (ideia, título, thumb) e conclui a etapa pelo mesmo caminho
+do "Concluir" (XP uma única vez por item/etapa). As salas seguintes recebem só o que usam das
+etapas aprovadas.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from datetime import timedelta
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..models import Agent, ProductionItem, StageOutput
+from ..models import now as utcnow
+from ..repositories import (
+    AgentRepo,
+    ChannelRepo,
+    CollaboratorRepo,
+    DirectorRepo,
+    ItemRepo,
+    PipelineRepo,
+    StageOutputRepo,
+    StageRepo,
+)
+from . import agents as agents_svc
+from . import item_talk
+from . import notifications as notif
+from . import pipelines as pipelines_svc
+from .errors import Conflict, DomainError, Invalid, NotFound
+
+PROMPTS_DIR = Path(__file__).resolve().parents[1] / "prompts" / "salas"
+
+# Salas herdadas do hub-canais. choice = o que a aprovação pede para escolher.
+ROOMS: dict[str, dict] = {
+    "pesquisa": {"name": "Pesquisa", "approval": "Escolher 1 ideia", "choice": "ideia"},
+    "roteiro": {"name": "Roteiro", "approval": "Conferir o ângulo autoral e as fontes", "choice": None},
+    "embalagem": {"name": "Embalagem", "approval": "Escolher título e thumb", "choice": "embalagem"},
+    "producao": {"name": "Plano de animação", "approval": "Revisar a lista de cenas", "choice": None},
+    "publicacao": {"name": "Publicação", "approval": "Último ok antes de publicar", "choice": None},
+}
+
+# Briefing do canal (channels.briefing). Os agentes leem esses campos.
+BRIEFING_FIELDS = ("tema", "idioma", "publico", "formatos", "tom_de_voz", "estilo_visual", "estilo_thumb",
+                   "abordagem", "exemplos_de_temas", "numero_ideias")
+BRIEFING_MAX = 2000
+FORMATS = ("", "longo", "short", "longo+short")
+RUNNING_TIMEOUT = timedelta(minutes=20)
+FEEDBACK_MAX = 4000
+PASTE_MAX = 400_000
+
+MANUAL_INSTRUCTION = """## Modo manual (chat do claude.ai)
+
+Neste chat não existe a ferramenta `entregar`. Responda APENAS com um único bloco de código ```json contendo o objeto descrito em "Campos de `entregar`". Nada de texto antes ou depois do bloco."""
+
+ENTREGAR_TOOL = {
+    "name": "entregar",
+    "description": "Entrega o resultado da sala, com exatamente os campos pedidos em \"Campos de `entregar`\".",
+    "input_schema": {"type": "object", "additionalProperties": True},
+}
+
+# Pipeline pronto com as salas na ordem do hub: (nome, SLA, XP, sala).
+ANIMATION_PIPELINE = "Esteira Animação 2D"
+ANIMATION_STAGES = [
+    ("Pesquisa", 3, 5, "pesquisa"),
+    ("Roteiro", 3, 15, "roteiro"),
+    ("Embalagem", 2, 10, "embalagem"),
+    ("Plano de animação", 2, 15, "producao"),
+    ("Animação / Edição", 5, 25, None),
+    ("Revisão", 1, 10, None),
+    ("Publicação", 1, 20, "publicacao"),
+]
+
+
+# ---------------------------------------------------------------- briefing e formato
+def clean_briefing(data: dict | None) -> dict:
+    """Mantém só os campos conhecidos, como texto curto (numero_ideias: inteiro de 1 a 30)."""
+    out: dict = {}
+    for k in BRIEFING_FIELDS:
+        v = (data or {}).get(k)
+        if v is None or v == "":
+            continue
+        if k == "numero_ideias":
+            try:
+                n = int(v)
+            except (TypeError, ValueError) as e:
+                raise Invalid("Número de ideias deve ser um número inteiro") from e
+            if not 1 <= n <= 30:
+                raise Invalid("Número de ideias: de 1 a 30")
+            out[k] = n
+            continue
+        v = str(v).strip()
+        if len(v) > BRIEFING_MAX:
+            raise Invalid(f"Briefing do canal: campo muito longo ({k}, máx. {BRIEFING_MAX} caracteres)")
+        if v:
+            out[k] = v
+    return out
+
+
+def parse_briefing(text: str | None) -> dict:
+    try:
+        data = json.loads(text or "{}")
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+# ---------------------------------------------------------------- salas e prompts
+def agent_room(agent: Agent | None) -> str | None:
+    if not agent:
+        return None
+    room = agents_svc._cfg(agent).get("room")
+    return room if room in ROOMS else None
+
+
+def _stage_agent(session: Session, stage) -> Agent | None:
+    return AgentRepo(session).get(stage.agent_id) if stage and stage.agent_id else None
+
+
+def room_key(stage, agent: Agent | None) -> str:
+    """Sala do agente; agente genérico (sem sala) trabalha na "sala" da própria etapa."""
+    return agent_room(agent) or f"stage:{stage.id}"
+
+
+def prompt_file(name: str) -> str:
+    return (PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8")
+
+
+def system_prompt(agent: Agent, room: str) -> str:
+    """Prompt escrito no agente > arquivo da sala. As regras comuns vêm sempre no fim."""
+    custom = (agents_svc._cfg(agent).get("system_prompt") or "").strip()
+    base = custom or (prompt_file(room) if room in ROOMS else "")
+    if not base:
+        raise Invalid(f'O agente "{agent.name}" não tem sala nem prompt de sistema. Escreva o prompt na tela de IA.')
+    return f"{base}\n\n{prompt_file('_comum')}"
+
+
+# ---------------------------------------------------------------- entrada da rodada
+def _load(text: str) -> dict | None:
+    try:
+        data = json.loads(text or "")
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def content_of(o: StageOutput) -> dict | None:
+    """A saída que vale: a editada pelos diretores ou, sem edição, a do agente."""
+    return _load(o.final_json) or _load(o.output_json)
+
+
+def _versions(session: Session, item_id: int, room: str | None = None) -> list[StageOutput]:
+    return StageOutputRepo(session).list(
+        StageOutput.item_id == item_id,
+        StageOutput.room == room if room else None,
+        order_by=[StageOutput.version.desc(), StageOutput.id.desc()],
+    )
+
+
+def approved_by_room(session: Session, item_id: int) -> dict[str, dict]:
+    """Última versão aprovada de cada sala (chave = sala; agente genérico = nome da etapa)."""
+    rows = StageOutputRepo(session).list(
+        StageOutput.item_id == item_id, StageOutput.status == "approved",
+        order_by=[StageOutput.approved_at.desc(), StageOutput.id.desc()],
+    )
+    out: dict[str, dict] = {}
+    for o in rows:
+        key = o.room if o.room in ROOMS else (o.stage_name or o.room)
+        if key not in out:
+            out[key] = content_of(o) or {}
+    return out
+
+
+def _lista(v) -> list[dict]:
+    return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+
+def summarize(room: str, etapas: dict[str, dict]) -> dict:
+    """Cada sala recebe só o que usa das anteriores (o plano de cenas inteiro estoura o prompt)."""
+    out = dict(etapas)
+    pesq = etapas.get("pesquisa")
+    if pesq is not None:
+        out["pesquisa"] = {"ideia_escolhida": pesq.get("ideia_escolhida")}
+    emb = etapas.get("embalagem")
+    if emb is not None and room in ("producao", "publicacao"):
+        out["embalagem"] = {
+            "titulo_escolhido": emb.get("titulo_escolhido"),
+            "thumb_escolhida": emb.get("thumb_escolhida"),
+            **({"prompt_imagem": emb.get("prompt_imagem")} if room == "producao" else {}),
+            "declarar_ia": emb.get("declarar_ia"),
+        }
+    prod = etapas.get("producao")
+    if prod is not None and room == "publicacao":
+        def cenas(k: str) -> list[dict]:
+            return [{"n": c.get("n"), "inicio_s": c.get("inicio_s"), "duracao_s": c.get("duracao_s"),
+                     "tipo_visual": c.get("tipo_visual"),
+                     "narracao": c["narracao"][:120] if isinstance(c.get("narracao"), str) else ""}
+                    for c in _lista(prod.get(k))]
+        out["producao"] = {"plano_longo": cenas("plano_longo"), "plano_short": cenas("plano_short"),
+                           "referencias_oficiais": prod.get("referencias_oficiais"),
+                           "declarar_ia": prod.get("declarar_ia")}
+    return out
+
+
+def _director_names(session: Session, channel) -> list[str]:
+    ids = [channel.director_id, *CollaboratorRepo(session).of_channel(channel.id)]
+    names = []
+    for i in ids:
+        d = DirectorRepo(session).get(i) if i else None
+        if d and d.name not in names:
+            names.append(d.name)
+    return names
+
+
+def build_input(session: Session, item: ProductionItem, room: str, feedback: str = "") -> dict:
+    """O JSON que o agente recebe: canal, vídeo, etapas aprovadas, feedback e versão anterior."""
+    ch = ChannelRepo(session).get(item.channel_id)
+    b = parse_briefing(ch.briefing)
+    entrada: dict = {
+        "canal": {
+            "nome": ch.name,
+            "nicho": ch.niche,
+            "tema": b.get("tema", ""),
+            "idioma": b.get("idioma") or "pt-BR",
+            "formatos": b.get("formatos", ""),
+            "tom_de_voz": b.get("tom_de_voz", ""),
+            "estilo_thumb": b.get("estilo_thumb", ""),
+            "estilo_visual": b.get("estilo_visual", ""),
+            "diretores": _director_names(session, ch),
+        },
+        "video": {"pauta": item.description or item.title, "formato": item.format or b.get("formatos", ""),
+                  "titulo": item.title},
+    }
+    etapas = approved_by_room(session, item.id)
+    etapas.pop(room, None)
+    entrada["etapas_aprovadas"] = summarize(room, etapas)
+    if room == "pesquisa":
+        entrada["briefing"] = {
+            "nicho": ch.niche,
+            "subnicho": b.get("tema") or ch.niche,
+            "publico": b.get("publico", ""),
+            "exemplos_de_temas": b.get("exemplos_de_temas", ""),
+            "abordagem": b.get("abordagem", ""),
+            "formato": item.format or b.get("formatos", ""),
+            "numero_ideias": b.get("numero_ideias") or 10,
+        }
+        entrada["tema_sugerido"] = item.description or item.title
+        entrada["outliers"] = []  # banco de outliers: próxima fase
+    if feedback:
+        entrada["feedback"] = feedback
+    previous = next((o for o in _versions(session, item.id, room) if content_of(o)), None)
+    if previous:
+        entrada["versao_anterior"] = _load(previous.output_json) or content_of(previous)
+    return entrada
+
+
+def _context(session: Session, item_id: int) -> tuple[ProductionItem, object, Agent, str]:
+    """Item ativo + etapa atual + agente ligado a ela + sala."""
+    it = ItemRepo(session).get(item_id)
+    if not it:
+        raise NotFound("Item não encontrado")
+    if it.status != "active":
+        raise Conflict("Item já concluído: reabra para trabalhar nas etapas")
+    stage = StageRepo(session).get(it.stage_id) if it.stage_id else None
+    if not stage:
+        raise Conflict("O item não está em nenhuma etapa")
+    agent = _stage_agent(session, stage)
+    if not agent:
+        raise Conflict(f'A etapa "{stage.name}" não tem agente. Ligue um agente a ela na tela de Pipelines.')
+    return it, stage, agent, room_key(stage, agent)
+
+
+def manual_prompt(session: Session, item_id: int, feedback: str = "") -> dict:
+    it, stage, agent, room = _context(session, item_id)
+    entrada = build_input(session, it, room, _feedback(feedback))
+    text = (f"{system_prompt(agent, room)}\n\n{MANUAL_INSTRUCTION}\n\n---\n\n# DADOS DE ENTRADA\n\n"
+            f"```json\n{json.dumps(entrada, ensure_ascii=False, indent=2, default=str)}\n```")
+    return {"text": text, "room": room, "stage": stage.name}
+
+
+# ---------------------------------------------------------------- versões
+def _feedback(text: str | None) -> str:
+    text = (text or "").strip()
+    if len(text) > FEEDBACK_MAX:
+        raise Invalid(f"Feedback muito longo (máx. {FEEDBACK_MAX} caracteres)")
+    return text
+
+
+def _new_version(session: Session, it: ProductionItem, stage, agent: Agent, room: str, me: int | None,
+                 **fields) -> StageOutput:
+    last = _versions(session, it.id, room)
+    return StageOutputRepo(session).create(
+        item_id=it.id, stage_id=stage.id, stage_name=stage.name, room=room,
+        version=(last[0].version if last else 0) + 1, agent_id=agent.id, director_id=me, **fields)
+
+
+def _expire_running(session: Session, rows: list[StageOutput]) -> None:
+    """Rodada que nunca voltou (servidor reiniciado no meio) vira erro depois de um tempo."""
+    limit = utcnow() - RUNNING_TIMEOUT
+    changed = False
+    for o in rows:
+        if o.status == "running" and o.created_at < limit:
+            o.status, o.error = "error", "A rodada não terminou (o Studio pode ter sido reiniciado). Gere de novo."
+            changed = True
+    if changed:
+        session.commit()
+
+
+def start_generation(session: Session, item_id: int, me: int | None, feedback: str = "") -> StageOutput:
+    it, stage, agent, room = _context(session, item_id)
+    if agent.runner != "llm":
+        raise Invalid(f'O agente "{agent.name}" não é de IA (runner llm). Use o modo manual ou troque o agente.')
+    rows = _versions(session, it.id, room)
+    _expire_running(session, rows)
+    if any(o.status == "running" for o in rows):
+        raise Conflict("O agente já está trabalhando nesta etapa. Aguarde a versão atual.")
+    fb = _feedback(feedback)
+    entrada = build_input(session, it, room, fb)
+    o = _new_version(session, it, stage, agent, room, me, source="ia", status="running", feedback=fb,
+                     input_json=json.dumps(entrada, ensure_ascii=False, default=str))
+    session.commit()
+    return o
+
+
+def call_model(agent: Agent, system: str, entrada: dict) -> tuple[dict, str]:
+    """Chama o Claude com a ferramenta `entregar` obrigatória. Devolve (objeto, texto bruto)."""
+    cfg = agents_svc._cfg(agent)
+    resp = agents_svc.claude_call(cfg, {
+        "system": system,
+        "messages": [{"role": "user", "content": "# DADOS DE ENTRADA\n\n```json\n"
+                      + json.dumps(entrada, ensure_ascii=False, indent=2, default=str) + "\n```"}],
+        "tools": [ENTREGAR_TOOL],
+        "tool_choice": {"type": "tool", "name": "entregar"},
+    })
+    block = next((b for b in resp.content if getattr(b, "type", "") == "tool_use"), None)
+    if resp.stop_reason == "max_tokens":
+        raise Invalid("A resposta foi cortada no limite de tokens: aumente max_tokens do agente na tela de IA.")
+    if not block or not isinstance(block.input, dict):
+        raise Invalid("O agente não usou a ferramenta entregar.")
+    return block.input, json.dumps(block.input, ensure_ascii=False)
+
+
+def run_generation(bind, output_id: int) -> None:
+    """Executa a rodada em segundo plano, com sessão própria (a da requisição já fechou)."""
+    with Session(bind=bind, autoflush=False, expire_on_commit=False) as session:
+        o = StageOutputRepo(session).get(output_id)
+        if not o or o.status != "running":
+            return
+        agent = AgentRepo(session).get(o.agent_id) if o.agent_id else None
+        t0 = utcnow()
+        try:
+            if not agent:
+                raise Invalid("O agente desta etapa foi excluído.")
+            obj, raw = call_model(agent, system_prompt(agent, o.room), json.loads(o.input_json or "{}"))
+            o.output_json, o.output_raw, o.status = json.dumps(obj, ensure_ascii=False), raw, "draft"
+        except DomainError as e:
+            o.status, o.error = "error", e.message
+        except Exception as e:  # noqa: BLE001 - qualquer falha vira versão com erro, nunca trava a tela
+            o.status, o.error = "error", f"{type(e).__name__}: {e}"[:2000]
+        if agent:
+            agent.last_run_at, agent.last_status = t0, "success" if o.status == "draft" else "error"
+        session.commit()
+        _notify_ready(session, o)
+
+
+def _notify_ready(session: Session, o: StageOutput) -> None:
+    it = ItemRepo(session).get(o.item_id)
+    if not it or not o.director_id:
+        return
+    ok = o.status == "draft"
+    notif.emit(session, "stage_ai_ready",
+               f'{"Versão pronta" if ok else "Erro na versão"}: {o.stage_name} v{o.version} · "{it.title}"',
+               to=o.director_id, channel_id=it.channel_id,
+               body="Revise e aprove para concluir a etapa." if ok else o.error[:200],
+               link=f"#/production/{it.channel_id}", ref=f"item:{it.id}:ai:{o.id}")
+
+
+def parse_pasted(text: str) -> dict:
+    """Extrai o objeto JSON de uma resposta colada (com ou sem cercas ```json e texto em volta)."""
+    text = (text or "").strip()
+    if not text:
+        raise Invalid("Cole a resposta do Claude antes de salvar")
+    if len(text) > PASTE_MAX:
+        raise Invalid("Resposta grande demais para colar")
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        raise Invalid("Não encontrei um objeto JSON na resposta colada")
+    raw = text[start:end + 1]
+    for candidate in (raw, re.sub(r",\s*([}\]])", r"\1", raw)):  # 2ª tentativa: tira vírgulas sobrando
+        try:
+            obj = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict):
+            return obj
+    raise Invalid("O JSON colado está inválido. Peça ao Claude para responder só com o bloco ```json.")
+
+
+def save_pasted(session: Session, item_id: int, me: int | None, resposta: str | None = None,
+                objeto: dict | None = None, feedback: str = "") -> StageOutput:
+    it, stage, agent, room = _context(session, item_id)
+    fb = _feedback(feedback)
+    if objeto is not None:
+        obj, raw, source = objeto, json.dumps(objeto, ensure_ascii=False), "diretor"
+    else:
+        obj, raw, source = parse_pasted(resposta or ""), resposta or "", "manual"
+    entrada = build_input(session, it, room, fb)
+    o = _new_version(session, it, stage, agent, room, me, source=source, status="draft", feedback=fb,
+                     input_json=json.dumps(entrada, ensure_ascii=False, default=str),
+                     output_raw=raw, output_json=json.dumps(obj, ensure_ascii=False))
+    session.commit()
+    return o
+
+
+def get_output(session: Session, output_id: int) -> StageOutput:
+    o = StageOutputRepo(session).get(output_id)
+    if not o:
+        raise NotFound("Versão não encontrada")
+    return o
+
+
+def edit(session: Session, output_id: int, final: dict) -> StageOutput:
+    o = get_output(session, output_id)
+    if o.status != "draft":
+        raise Conflict("Só dá para editar uma versão em rascunho")
+    if not isinstance(final, dict):
+        raise Invalid("A saída editada precisa ser um objeto JSON {...}")
+    o.final_json = json.dumps(final, ensure_ascii=False)
+    session.commit()
+    return o
+
+
+def discard(session: Session, output_id: int) -> StageOutput:
+    o = get_output(session, output_id)
+    if o.status == "approved":
+        raise Conflict("Versão já aprovada")
+    o.status = "discarded"
+    session.commit()
+    return o
+
+
+def _pick(items: list, idx, label: str):
+    if not items:
+        raise Invalid(f"A versão não tem {label} para escolher")
+    try:
+        i = int(idx)
+    except (TypeError, ValueError) as e:
+        raise Invalid(f"Escolha {label}") from e
+    if not 0 <= i < len(items):
+        raise Invalid(f"Escolha inválida: {label}")
+    return items[i]
+
+
+def default_choice(room: str, content: dict | None) -> dict:
+    """Escolha sugerida pelo próprio agente (recomendadas / recomendacao)."""
+    c = content or {}
+    if room == "pesquisa":
+        rec = c.get("recomendadas")
+        return {"ideia": rec[0] if isinstance(rec, list) and rec and isinstance(rec[0], int) else 0}
+    if room == "embalagem":
+        rec = c.get("recomendacao") if isinstance(c.get("recomendacao"), dict) else {}
+        return {"titulo": rec.get("titulo", 0) if isinstance(rec.get("titulo"), int) else 0,
+                "thumb": rec.get("thumb", 0) if isinstance(rec.get("thumb"), int) else 0}
+    return {}
+
+
+def approve(session: Session, output_id: int, me: int, choice: dict | None = None, use_title: bool = True) -> StageOutput:
+    """Grava a escolha e marca a versão como aprovada. Quem chama conclui a etapa (advance)."""
+    o = get_output(session, output_id)
+    it = ItemRepo(session).get(o.item_id)
+    if o.status != "draft":
+        raise Conflict("Só dá para aprovar uma versão em rascunho")
+    if not it or it.status != "active":
+        raise Conflict("Item já concluído")
+    if it.blocked:
+        raise Conflict("Item bloqueado: desbloqueie antes de aprovar")
+    if o.stage_id != it.stage_id:
+        raise Conflict("Esta versão é de outra etapa: o item já mudou de etapa")
+    final = content_of(o)
+    if final is None:
+        raise Invalid("A versão não tem saída para aprovar")
+    choice = {**default_choice(o.room, final), **(choice or {})}
+    new_title, new_desc = None, None
+    if o.room == "pesquisa":
+        ideia = _pick(_lista(final.get("ideias")), choice.get("ideia"), "a ideia")
+        final["ideia_escolhida"] = ideia
+        if use_title and isinstance(ideia.get("titulo"), str) and ideia["titulo"].strip():
+            new_title = ideia["titulo"].strip()
+            desc = (ideia.get("descricao") or "").strip()
+            if desc:
+                new_desc = desc + (f"\n\nPauta original: {it.description}" if it.description else "")
+    elif o.room == "embalagem":
+        titulo = _pick(_lista(final.get("titulos")), choice.get("titulo"), "o título")
+        final["titulo_escolhido"] = titulo.get("texto")
+        final["thumb_escolhida"] = _pick(_lista(final.get("thumbs")), choice.get("thumb"), "a thumb")
+        if use_title and isinstance(titulo.get("texto"), str) and titulo["texto"].strip():
+            new_title = titulo["texto"].strip()
+    if new_title and new_title[:160] != it.title:
+        item_talk.record(session, it.id, "renamed", me, from_stage=it.title, to_stage=new_title[:160])
+        it.title = new_title[:160]
+    if new_desc:
+        it.description = new_desc
+    o.final_json = json.dumps(final, ensure_ascii=False)
+    o.status, o.approved_by, o.approved_at = "approved", me, utcnow()
+    session.commit()
+    return o
+
+
+# ---------------------------------------------------------------- leitura para a tela
+def output_out(o: StageOutput, names: dict[int, str]) -> dict:
+    return {
+        "id": o.id, "version": o.version, "source": o.source, "status": o.status, "room": o.room,
+        "stage_id": o.stage_id, "stage_name": o.stage_name, "feedback": o.feedback,
+        "content": content_of(o), "edited": bool(o.final_json) and o.status != "approved",
+        "raw": o.output_raw if not content_of(o) else "", "error": o.error,
+        "author": names.get(o.director_id, "") if o.director_id else "",
+        "approved_by": names.get(o.approved_by, "") if o.approved_by else "",
+        "created_at": o.created_at, "approved_at": o.approved_at,
+        "default_choice": default_choice(o.room, content_of(o)) if o.status == "draft" else {},
+    }
+
+
+def has_key(agent: Agent) -> bool:
+    env = (agents_svc._cfg(agent).get("api_key_env") or "").strip()
+    return bool((env and os.getenv(env)) or os.getenv("ANTHROPIC_API_KEY"))
+
+
+def work(session: Session, item_id: int) -> dict:
+    """Tudo o que o modal 🤖 mostra: etapa, agente, sala e versões do item nesta etapa."""
+    it = ItemRepo(session).get(item_id)
+    if not it:
+        raise NotFound("Item não encontrado")
+    stage = StageRepo(session).get(it.stage_id) if it.stage_id else None
+    agent = _stage_agent(session, stage)
+    names = {d.id: d.name for d in DirectorRepo(session).list()}
+    base = {"item": {"id": it.id, "title": it.title, "status": it.status, "stage_id": it.stage_id,
+                     "format": it.format or "", "blocked": it.blocked},
+            "stage": {"id": stage.id, "name": stage.name, "xp_reward": stage.xp_reward} if stage else None}
+    if not agent or it.status != "active":
+        return {**base, "agent": None, "room": None, "room_info": None, "versions": [], "has_key": False}
+    room = room_key(stage, agent)
+    rows = _versions(session, it.id, room)
+    _expire_running(session, rows)
+    cfg = agents_svc._cfg(agent)
+    return {
+        **base,
+        "agent": {"id": agent.id, "name": agent.name, "runner": agent.runner, "model": cfg.get("model") or "",
+                  "status": agent.status},
+        "room": room,
+        "room_info": ROOMS.get(room) or {"name": stage.name, "approval": "Revisar e aprovar", "choice": None},
+        "has_key": agent.runner == "llm" and has_key(agent),
+        "versions": [output_out(o, names) for o in rows],
+    }
+
+
+def rooms_catalog() -> list[dict]:
+    return [{"key": k, **v} for k, v in ROOMS.items()]
+
+
+# ---------------------------------------------------------------- pipeline pronto
+def ensure_room_agents(session: Session, director_id: int | None) -> dict[str, Agent]:
+    """Reaproveita os agentes de sala que já existem; cria (ativos) os que faltam."""
+    found: dict[str, Agent] = {}
+    for a in AgentRepo(session).list(Agent.runner == "llm", order_by=Agent.id):
+        r = agent_room(a)
+        if r and r not in found:
+            found[r] = a
+    for r in ROOMS:
+        if r not in found:
+            out = agents_svc.create_from_template(session, f"sala_{r}", director_id, {"status": "active"})
+            found[r] = AgentRepo(session).get(out["id"])
+    return found
+
+
+def install_animation_pipeline(session: Session, director_id: int | None):
+    if session.scalar(select(PipelineRepo.model).where(PipelineRepo.model.name == ANIMATION_PIPELINE)):
+        raise Conflict(f'O pipeline "{ANIMATION_PIPELINE}" já existe. Atribua-o ao canal na tela do canal.')
+    agents = ensure_room_agents(session, director_id)
+    stages = [{"name": n, "sla_days": sla, "xp_reward": xp, "agent_id": agents[r].id if r else None}
+              for n, sla, xp, r in ANIMATION_STAGES]
+    p = pipelines_svc.create(session, name=ANIMATION_PIPELINE, stages=stages,
+                             description="Esteira com IA na ordem do hub: Pesquisa → Roteiro → Embalagem → "
+                                         "Plano de animação → Animação/Edição → Revisão → Publicação.")
+    session.commit()
+    return p
