@@ -314,3 +314,10 @@ def test_max_three_outliers_per_channel():
         per[v.channel_id] = per.get(v.channel_id, 0) + 1
         out.append(v)
     assert radar.MAX_PER_CHANNEL == 3 and [v.channel_id for v in out] == [1, 1, 1, 2]
+
+
+def test_quota_section_counts(client, fake):
+    client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "ai_check": False})
+    q = client.get("/api/radar/meta").json()["quota"]
+    assert q["searches_today"] == 3 and q["total_today"] == q["by_source"]["radar"] == fake.units
+    assert q["google_daily"] == 10000 and q["resets_at"]

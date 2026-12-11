@@ -13,12 +13,22 @@ const FORMAT = { short: "SHORTS", longo: "LONGOS", misto: "MISTO" };
 const x = (r) => (r == null ? "—" : `${String(Number(r).toFixed(1)).replace(".", ",")}×`);
 const scoreBadge = (c) => `<span class="badge ${c.score == null ? "" : c.score >= 75 ? "collab" : c.score >= 60 ? "count" : c.score >= 40 ? "info" : ""}" title="${esc(c.band)}">${c.score == null ? "—" : Math.round(c.score)}</span>`;
 
-/** Medidor de cota: o que o Radar gastou hoje do teto dele, e o total do dia (Radar + Resultados + outliers). */
+const units = (n) => (n >= 1000 && n % 1000 === 0 ? `${n / 1000} mil` : fmtNum(n));
+const SOURCES = { radar: "Radar", resultados: "Resultados", outliers: "Outliers" };
+
+/** Cota do YouTube hoje: total gasto pelo Studio (Radar + Resultados + outliers), buscas e quando zera. */
 export function quotaHtml(q) {
-  const pct = Math.min(100, Math.round((q.radar_today / Math.max(1, q.cap)) * 100));
-  return `<div class="row between" style="gap:8px"><small>Cota do Radar hoje: <b>${fmtNum(q.radar_today)}</b> de ${fmtNum(q.cap)} unidades
-      · total do dia: ${fmtNum(q.total_today)} de ${fmtNum(q.google_daily)} · zera ${fmtDateTime(q.resets_at)}</small>
-    <span class="badge ${pct >= 90 ? "critical" : pct >= 60 ? "warning" : "info"}">${pct}%</span></div>`;
+  const pct = Math.min(100, (q.total_today / Math.max(1, q.google_daily)) * 100);
+  const resets = new Date(q.resets_at + "Z").toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+  const parts = Object.entries(q.by_source || {}).filter(([, v]) => v).map(([k, v]) => `${SOURCES[k] || k} ${fmtNum(v)}`);
+  return `<section class="panel" style="margin:12px 0">
+    <div class="row between" style="gap:8px"><h3 style="margin:0">COTA DO YOUTUBE HOJE</h3>
+      <small>${fmtNum(q.total_today)} de ${units(q.google_daily)} unidades · ${q.searches_today} busca${q.searches_today === 1 ? "" : "s"}</small></div>
+    <div class="bar ${pct >= 80 ? "gold" : ""}" style="margin:10px 0" title="${pct.toFixed(1)}% da cota diária">
+      <i style="width:calc(${pct.toFixed(1)}% - 4px)"></i><span>${pct < 1 && q.total_today ? "<1" : Math.round(pct)}%</span></div>
+    <small class="dim">Zera à meia-noite do Pacífico (4h ou 5h em Brasília; hoje às ${resets}). Uma busca custa 100; ler canais e vídeos custa 1 a cada 50.
+      ${parts.length ? `Gasto hoje: ${parts.join(" · ")}.` : ""}${q.cap < q.google_daily ? ` Teto do Radar: ${fmtNum(q.radar_today)} de ${fmtNum(q.cap)}.` : ""}</small>
+  </section>`;
 }
 
 export function searchesHtml(items) {

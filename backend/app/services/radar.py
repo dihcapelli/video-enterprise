@@ -88,8 +88,14 @@ def units_today(session: Session, source: str | None = None, now: datetime | Non
 
 
 def quota(session: Session) -> dict:
+    """Cota do dia: total gasto (todas as partes do Studio), por parte, quantas buscas e o teto do Radar."""
     start = quota_day_start()
-    return {"cap": daily_cap(), "radar_today": units_today(session, "radar"), "total_today": units_today(session),
+    by_source = dict(session.execute(select(RadarCall.source, func.coalesce(func.sum(RadarCall.units), 0))
+                                     .where(RadarCall.at >= start).group_by(RadarCall.source)).all())
+    searches = session.scalar(select(func.count()).select_from(RadarCall)
+                              .where(RadarCall.at >= start, RadarCall.endpoint == "search")) or 0
+    return {"cap": daily_cap(), "radar_today": int(by_source.get("radar", 0)), "total_today": int(sum(by_source.values())),
+            "by_source": {k: int(v) for k, v in by_source.items()}, "searches_today": int(searches),
             "google_daily": 10000, "resets_at": start + timedelta(days=1)}
 
 
