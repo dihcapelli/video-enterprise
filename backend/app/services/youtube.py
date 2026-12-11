@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from .errors import Invalid
 
 BASE = "https://www.googleapis.com/youtube/v3"
-COST = {"videos": 1, "channels": 1, "playlistItems": 1}
+COST = {"videos": 1, "channels": 1, "playlistItems": 1, "search": 100}
 QUOTA_REASONS = {"quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"}
 _ID = r"[A-Za-z0-9_-]{11}"
 

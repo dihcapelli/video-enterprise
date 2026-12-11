@@ -269,3 +269,32 @@ def test_migration_adds_short_link(tmp_path):
     assert "published_url_short" in [r[1] for r in con.execute("PRAGMA table_info(production_items)")]
     tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
     assert "video_metrics" in tables and "channel_performance" in tables
+
+
+def test_real_client_endpoints_and_costs(monkeypatch):
+    """Passa pelo cliente de verdade (sem rede): cada endpoint tem custo, budget e registro de chamada."""
+    seen = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_open(req, timeout=0):
+        seen.append(req.full_url)
+        return Resp(json.dumps({"items": [{"contentDetails": {"videoId": "abcdefghijk"}}]}).encode())
+
+    monkeypatch.setattr(yt.urllib.request, "urlopen", fake_open)
+    log, spent = [], []
+    c = yt.YouTubeClient("AIzaSyA1234567890abcdefghijklmnop", budget=spent.append,
+                         on_call=lambda e, u, s, ms: log.append((e, u, s)))
+    c.search("história", "BR", "pt")
+    c.popular("BR", "27")
+    c.videos(["abcdefghijk"])
+    c.channels(handle="@x")
+    c.uploads("UUx", 10)
+    assert spent == [100, 1, 1, 1, 1] and c.units == 104
+    assert [e for e, _, _ in log] == ["search", "videos", "videos", "channels", "playlistItems"]
+    assert all(s == "ok" for _, _, s in log) and "chart=mostPopular" in seen[1]
