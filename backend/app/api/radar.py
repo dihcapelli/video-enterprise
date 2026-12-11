@@ -57,6 +57,18 @@ def resume(search_id: int, background: BackgroundTasks, db: DB, me: Me):
     return out
 
 
+@router.post("/searches/{search_id}/ai-prompt")
+def ai_prompt(search_id: int, db: DB, me: Me):
+    """Modo manual da checagem de tema: o texto para colar num chat do claude.ai."""
+    return radar_svc.ai_prompt(db, search_id)
+
+
+@router.post("/searches/{search_id}/ai-answer")
+def ai_answer(search_id: int, body: s.RadarAiAnswerIn, db: DB, me: Me):
+    """Resposta colada do claude.ai (ou skip=true): cria os outliers que ficaram no tema e conclui."""
+    return radar_svc.ai_answer(db, search_id, body.resposta, body.skip)
+
+
 @router.get("/channels")
 def channels(db: DB, language: str | None = None, country: str | None = None, category: str | None = None,
              min_score: float | None = None, max_subs: int | None = None, saved: str | None = None, q: str | None = None,

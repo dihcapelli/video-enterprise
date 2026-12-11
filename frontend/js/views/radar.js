@@ -6,7 +6,7 @@ import { confirmBox, esc, fmtDate, fmtDateTime, fmtNum, formModal, toast, toastE
 
 const STATUS = {
   fila: ["NA FILA", "info"], rodando: ["RODANDO", "info"], pausada: ["PAUSADA", "warning"], concluida: ["CONCLUÍDA", "collab"],
-  erro: ["ERRO", "critical"], cancelada: ["CANCELADA", ""],
+  erro: ["ERRO", "critical"], cancelada: ["CANCELADA", ""], aguarda_ia: ["ESPERANDO A IA", "warning"],
 };
 const NOTE_NAMES = { crescimento: "Crescimento recente", desempenho: "Desempenho dos vídeos", recorrencia: "Recorrência de sucesso", maturidade: "Idade e maturidade" };
 const FORMAT = { short: "SHORTS", longo: "LONGOS", misto: "MISTO" };
@@ -29,13 +29,17 @@ export function searchesHtml(items) {
       : `Personalizado · ${esc([...s.terms, ...s.links].slice(0, 3).join(", "))}${s.terms.length + s.links.length > 3 ? "…" : ""}`;
     return `<li><div class="grow">
       <div class="row" style="gap:6px"><b>#${s.id} ${what}</b> <span class="badge ${c}">${l}</span>
-        <span class="tag">${esc(s.country)} · ${esc(s.language)}</span> <span class="tag">outlier a partir de ${x(s.min_ratio)}</span></div>
+        <span class="tag">${esc(s.country)} · ${esc(s.language)}</span> <span class="tag">outlier: longo ${x(s.min_ratio)} · Short ${x(s.min_ratio_short)}</span>
+        ${s.ai_check ? `<span class="tag" title="A IA confere o tema antes de criar os outliers">🤖 tema</span>` : ""}</div>
       <small>${esc(s.progress)} · ${fmtNum(s.units_spent)} de ~${fmtNum(s.units_estimated)} unidades · ${fmtDateTime(s.created_at)}</small>
       ${s.error ? `<div class="dim">${esc(s.error)}</div>` : ""}</div>
       <div class="row" style="gap:4px">
         ${s.channels_analyzed ? `<a class="btn sm" href="#/radar/busca/${s.id}">Canais (${s.channels_analyzed})</a>` : ""}
+        ${s.status === "aguarda_ia" ? `<button class="btn sm" data-ai-copy="${s.id}" title="Cole num chat do claude.ai">📋 Copiar prompt</button>
+          <button class="btn sm primary" data-ai-paste="${s.id}">Colar resposta</button>
+          <button class="btn sm ghost" data-ai-skip="${s.id}" title="Cria todos os candidatos, sem checar o tema">Pular</button>` : ""}
         ${["pausada", "erro"].includes(s.status) ? `<button class="btn sm primary" data-resume="${s.id}">▶ Retomar</button>` : ""}
-        ${["fila", "rodando", "pausada"].includes(s.status) ? `<button class="btn sm" data-cancel="${s.id}">Cancelar</button>` : ""}
+        ${["fila", "rodando", "pausada", "aguarda_ia"].includes(s.status) ? `<button class="btn sm" data-cancel="${s.id}">Cancelar</button>` : ""}
       </div></li>`;
   }).join("")}</ul>`;
 }
@@ -51,8 +55,11 @@ export async function newSearchModal(meta, channels) {
     { name: "channel_id", label: "Outliers vão para o canal", type: "select", numeric: true, value: "",
       options: [["", "— todos do nicho —"], ...channels.filter((c) => c.can_edit !== false).map((c) => [c.id, c.name])] },
     { name: "niche", label: "Nicho dos outliers", value: "", list: [], emptyAs: "", placeholder: "do canal escolhido" },
-    { name: "min_ratio", label: "Vira outlier a partir de", type: "select", value: "5",
+    { name: "min_ratio", label: "Vídeo longo vira outlier a partir de", type: "select", value: "5",
       options: [["2", "2× (acima da média)"], ["3", "3×"], ["5", "5× (destaque)"], ["10", "10× (possível viral)"]] },
+    { name: "min_ratio_short", label: "Short vira outlier a partir de", type: "select", value: "10",
+      options: [["5", "5×"], ["10", "10×"], ["20", "20×"], ["50", "50×"]] },
+    { name: "ai_check", label: "🤖 IA confere o tema antes de criar os outliers (sem a chave da Anthropic: copiar e colar no claude.ai)", type: "checkbox", value: true, full: true },
     { name: "max_channels", label: "Máx. de canais analisados", type: "number", min: 5, value: 30 },
     { name: "terms", label: "Personalizado: termos de busca (um por linha, até 10)", type: "textarea", value: "", emptyAs: "" },
     { name: "links", label: "Personalizado: links ou @ de canais e vídeos (um por linha, até 50)", type: "textarea", value: "", emptyAs: "" },
@@ -61,7 +68,7 @@ export async function newSearchModal(meta, channels) {
   return formModal({
     title: "📡 Nova pesquisa do Radar", fields, submitLabel: "Ver custo e pesquisar",
     onSubmit: async (d) => {
-      const body = { ...d, min_ratio: Number(d.min_ratio), max_channels: Number(d.max_channels || 30), pages: Number(d.pages || 1),
+      const body = { ...d, min_ratio: Number(d.min_ratio), min_ratio_short: Number(d.min_ratio_short), max_channels: Number(d.max_channels || 30), pages: Number(d.pages || 1),
         channel_id: d.channel_id || null, terms: (d.terms || "").split("\n").map((t) => t.trim()).filter(Boolean),
         links: (d.links || "").split(/\s+/).filter(Boolean) };
       const est = await api.post("/radar/searches", { ...body, estimate_only: true });

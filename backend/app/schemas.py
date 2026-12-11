@@ -795,10 +795,17 @@ class RadarSearchIn(BaseModel):
     links: list[str] = Field(default_factory=list, max_length=50)
     pages: int = Field(default=1, ge=1, le=3)
     max_channels: int = Field(default=30, ge=5, le=100)
-    min_ratio: float = Field(default=5.0, ge=1.5, le=100)
+    min_ratio: float = Field(default=5.0, ge=1.5, le=100)  # corte dos vídeos longos
+    min_ratio_short: float = Field(default=10.0, ge=1.5, le=1000)  # corte dos Shorts
+    ai_check: bool = True  # IA confere o tema antes de criar os outliers
     channel_id: int | None = None  # canal do Studio que recebe os outliers (None = todos do nicho)
     niche: str = Field(default="", max_length=60)
     estimate_only: bool = False
+
+
+class RadarAiAnswerIn(BaseModel):
+    resposta: str | None = None  # JSON colado do claude.ai
+    skip: bool = False  # pular a checagem: cria todos os candidatos
 
 
 class RadarChannelPatch(BaseModel):

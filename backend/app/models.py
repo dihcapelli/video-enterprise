@@ -300,10 +300,12 @@ class RadarSearch(Base):
     links: Mapped[str] = mapped_column(Text, default="[]")  # JSON: links e @ de canais e vídeos
     pages: Mapped[int] = mapped_column(Integer, default=1)
     max_channels: Mapped[int] = mapped_column(Integer, default=30)
-    min_ratio: Mapped[float] = mapped_column(Float, default=5.0)  # vídeo vira outlier a partir deste ×
+    min_ratio: Mapped[float] = mapped_column(Float, default=5.0)  # vídeo longo vira outlier a partir deste ×
+    min_ratio_short: Mapped[float] = mapped_column(Float, default=10.0)  # Short: corte próprio (Shorts estouram mais)
+    ai_check: Mapped[bool] = mapped_column(Boolean, default=True)  # IA confere o tema antes de criar os outliers
     channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"), nullable=True)
     niche: Mapped[str] = mapped_column(String(60), default="")  # nicho dos outliers criados
-    status: Mapped[str] = mapped_column(String(12), default="fila", index=True)  # fila|rodando|pausada|concluida|erro|cancelada
+    status: Mapped[str] = mapped_column(String(12), default="fila", index=True)  # fila|rodando|pausada|aguarda_ia|concluida|erro|cancelada
     step: Mapped[str] = mapped_column(String(20), default="buscar")
     state: Mapped[str] = mapped_column(Text, default="{}")  # JSON: candidatos, canais escolhidos, posição
     progress: Mapped[str] = mapped_column(String(200), default="")

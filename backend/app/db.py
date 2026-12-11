@@ -88,6 +88,8 @@ ADDED_COLUMNS = [
     ("production_items", "format", "VARCHAR(20) NOT NULL DEFAULT ''"),
     ("production_items", "published_url_short", "VARCHAR(300) NOT NULL DEFAULT ''"),
     ("radar_videos", "category", "VARCHAR(5) NOT NULL DEFAULT ''"),
+    ("radar_searches", "min_ratio_short", "FLOAT NOT NULL DEFAULT 10"),
+    ("radar_searches", "ai_check", "BOOLEAN NOT NULL DEFAULT TRUE"),
 ]
 
 

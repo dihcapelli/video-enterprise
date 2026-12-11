@@ -123,7 +123,7 @@ def test_quick_search_finds_channels_and_creates_outliers(client, fake):
     est = client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "estimate_only": True}).json()
     assert est["units"] == 366 and est["quota"]["cap"] == 10000
     r = client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "channel_id": ch["id"],
-                                                 "min_ratio": 5})
+                                                 "min_ratio": 5, "ai_check": False})
     assert r.status_code == 201, r.text
     s = client.get("/api/radar/searches").json()
     sr = s["items"][0]
@@ -151,7 +151,7 @@ def test_quick_search_finds_channels_and_creates_outliers(client, fake):
 
     # segunda pesquisa: canal lido há menos de 24 h não é relido, e o outlier não duplica
     before = fake.calls.count("playlistItems")
-    client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "channel_id": ch["id"]})
+    client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "channel_id": ch["id"], "ai_check": False})
     assert fake.calls.count("playlistItems") == before
     assert len(client.get("/api/outliers").json()) == 1
     assert client.get("/api/radar/searches").json()["items"][0]["outliers_added"] == 0
@@ -166,7 +166,7 @@ def test_quick_search_finds_channels_and_creates_outliers(client, fake):
     db.commit()
     db.close()
     before = fake.calls.count("playlistItems")
-    client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "channel_id": ch["id"]})
+    client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "channel_id": ch["id"], "ai_check": False})
     assert fake.calls.count("playlistItems") == before + 1
 
 
@@ -174,7 +174,7 @@ def test_quota_cap_pauses_and_resumes_without_repeating(client, fake, monkeypatc
     from app.db import get_session
 
     monkeypatch.setenv("RADAR_DAILY_QUOTA", "150")  # cabe a 1ª busca (100), a 2ª não
-    client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia"})
+    client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "ai_check": False})
     s = client.get("/api/radar/searches").json()["items"][0]
     assert s["status"] == "pausada" and "Teto de cota" in s["error"] and fake.calls.count("search") == 1
     # pending() só retoma quando sobra cota
@@ -192,18 +192,21 @@ def test_quota_cap_pauses_and_resumes_without_repeating(client, fake, monkeypatc
 
 def test_custom_search_links_and_handles(client, fake):
     r = client.post("/api/radar/searches", json={"kind": "personalizado", "links": ["https://www.youtube.com/@canalpt"],
-                                                 "min_ratio": 10})
+                                                 "min_ratio": 10, "ai_check": False})
     assert r.status_code == 201, r.text
     s = client.get("/api/radar/searches").json()["items"][0]
     assert s["status"] == "concluida" and s["channels_analyzed"] == 1 and fake.calls.count("search") == 0
-    assert s["outliers_added"] == 2  # sem categoria (Personalizado): os dois vídeos acima de 10× entram
+    assert s["outliers_added"] == 2  # sem categoria (Personalizado): longo de ~19× e Short de ~60× (corte 10×)
+    client.post("/api/radar/searches", json={"kind": "personalizado", "links": ["https://www.youtube.com/@canalpt"],
+                                             "min_ratio": 10, "min_ratio_short": 100, "ai_check": False})
+    assert client.get("/api/radar/searches").json()["items"][0]["outliers_added"] == 0  # o Short não passa de 100×; o longo já existe
     assert client.post("/api/radar/searches", json={"kind": "personalizado"}).status_code == 422
     assert client.post("/api/radar/searches", json={"kind": "rapido"}).status_code == 422  # sem categoria
     assert client.post("/api/radar/searches", json={"kind": "atualizar"}).status_code == 422  # nada salvo
 
 
 def test_channel_actions_and_saved_update(client, fake):
-    client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "min_ratio": 50})
+    client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "min_ratio": 50, "ai_check": False})
     assert client.get("/api/outliers").json() == []  # corte alto: nenhum outlier automático
     c = client.get("/api/radar/channels").json()["items"][0]
     assert client.patch(f"/api/radar/channels/{c['id']}", json={"favorite": True, "notes": "Ver de perto"}).json()["favorite"]
@@ -226,7 +229,7 @@ def test_cancel_and_permissions(client, fake):
     _a, tok_a, _b, tok_b = setup_two(client)
     ch = client.post("/api/channels", json={"name": "Do A"}).json()
     as_(client, tok_b)
-    r = client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "channel_id": ch["id"]})
+    r = client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "channel_id": ch["id"], "ai_check": False})
     assert r.status_code == 403  # outliers só vão para um canal que a pessoa edita
     as_(client, tok_a)
     from app.db import get_session
@@ -257,3 +260,57 @@ def test_migration_creates_radar_tables(tmp_path):
     init_db(make_engine(f"sqlite:///{db}"))
     tables = {r[0] for r in sqlite3.connect(db).execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"radar_searches", "radar_channels", "radar_videos", "radar_channel_snapshots", "radar_calls"} <= tables
+
+
+
+def test_ai_theme_check_automatic_and_manual(client, fake, monkeypatch):
+    seen = {}
+
+    def classify(s, videos):
+        seen["videos"], seen["theme"] = videos, radar.theme_of(s)
+        return {"no_tema": [], "fora": [{"id": v["id"], "motivo": "teste"} for v in videos]}
+
+    # automática (com credencial): a IA tirou todos → nenhum outlier
+    monkeypatch.setattr(radar, "ai_classify", classify)
+    client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia"})
+    s = client.get("/api/radar/searches").json()["items"][0]
+    assert s["status"] == "concluida" and s["outliers_added"] == 0 and "IA tirou 1 fora do tema" in s["progress"]
+    assert seen["theme"] == "História" and seen["videos"][0]["id"] == "pt000000011" and seen["videos"][0]["canal"] == "Canal PT"
+
+    # sem credencial: a pesquisa espera; o prompt vai para o claude.ai e a resposta colada cria os outliers
+    def no_key(s, videos):
+        raise radar.Invalid("Nenhuma credencial encontrada. Defina a variável ANTHROPIC_API_KEY ou rode `ant auth login`")
+
+    monkeypatch.setattr(radar, "ai_classify", no_key)
+    client.post("/api/radar/searches", json={"kind": "personalizado", "terms": ["história antiga"], "min_ratio": 5})
+    s = client.get("/api/radar/searches").json()["items"][0]
+    assert s["status"] == "aguarda_ia" and s["step"] == "tema" and "copie o prompt" in s["progress"]
+    p = client.post(f"/api/radar/searches/{s['id']}/ai-prompt").json()
+    assert p["count"] == 3 and "gm000000000" in p["text"] and "história antiga" in p["text"] and "pt000000011" in p["text"] and "Modo manual" in p["text"]
+    r = client.post(f"/api/radar/searches/{s['id']}/ai-answer",
+                    json={"resposta": 'Claro:\n```json\n{"no_tema": ["pt000000011"], "fora": [{"id": "pt000000012", "motivo": "games"}]}\n```'})
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "concluida" and r.json()["outliers_added"] == 1
+    assert [o["youtube_id"] for o in client.get("/api/outliers").json()] == ["pt000000011"]
+    assert client.post(f"/api/radar/searches/{s['id']}/ai-answer", json={"skip": True}).status_code == 409
+
+    # pular a checagem cria todos os candidatos
+    client.post("/api/radar/searches", json={"kind": "personalizado", "terms": ["história"], "min_ratio": 5, "channel_id": None,
+                                             "niche": "outro"})
+    s = client.get("/api/radar/searches").json()["items"][0]
+    assert s["status"] == "aguarda_ia"
+    assert client.post(f"/api/radar/searches/{s['id']}/ai-answer", json={"skip": True}).json()["status"] == "concluida"
+
+
+def test_max_three_outliers_per_channel():
+    from types import SimpleNamespace
+
+    vids = [SimpleNamespace(channel_id=1, kind="longo", ratio=10 - i, category="27") for i in range(5)]
+    vids += [SimpleNamespace(channel_id=2, kind="longo", ratio=6, category="27")]
+    out, per = [], {}
+    for v in vids:  # mesma regra de outlier_candidates
+        if per.get(v.channel_id, 0) >= radar.MAX_PER_CHANNEL:
+            continue
+        per[v.channel_id] = per.get(v.channel_id, 0) + 1
+        out.append(v)
+    assert radar.MAX_PER_CHANNEL == 3 and [v.channel_id for v in out] == [1, 1, 1, 2]

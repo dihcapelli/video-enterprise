@@ -50,6 +50,7 @@ RECENT = 20
 MIN_RECENT = 8
 FRESH_HOURS = 24
 MAX_OUTLIERS_PER_SEARCH = 50
+MAX_PER_CHANNEL = 3
 WEIGHTS = {"crescimento": 25, "desempenho": 20, "recorrencia": 15, "maturidade": 10}
 NAMES = {"crescimento": "Crescimento recente", "desempenho": "Desempenho dos vídeos",
          "recorrencia": "Recorrência de sucesso", "maturidade": "Idade e maturidade"}
@@ -249,7 +250,8 @@ def _search_out(s: RadarSearch) -> dict:
     return {
         "id": s.id, "kind": s.kind, "country": s.country, "language": s.language, "category": s.category,
         "category_name": cat.get("nome", ""), "terms": json.loads(s.terms or "[]"), "links": json.loads(s.links or "[]"),
-        "pages": s.pages, "max_channels": s.max_channels, "min_ratio": s.min_ratio, "channel_id": s.channel_id,
+        "pages": s.pages, "max_channels": s.max_channels, "min_ratio": s.min_ratio, "min_ratio_short": s.min_ratio_short,
+        "ai_check": s.ai_check, "theme": theme_of(s), "channel_id": s.channel_id,
         "niche": s.niche, "status": s.status, "step": s.step, "progress": s.progress, "units_estimated": s.units_estimated,
         "units_spent": s.units_spent, "channels_analyzed": s.channels_analyzed, "outliers_added": s.outliers_added,
         "error": s.error, "created_at": s.created_at, "started_at": s.started_at, "finished_at": s.finished_at,
@@ -304,8 +306,10 @@ def create_search(session: Session, data: dict, me: int | None) -> dict:
     pages = max(1, min(3, int(data.get("pages") or 1)))
     max_channels = max(5, min(100, int(data.get("max_channels") or 30)))
     min_ratio = float(data.get("min_ratio") or 5)
-    if min_ratio < 1.5:
+    min_ratio_short = float(data.get("min_ratio_short") or 10)
+    if min_ratio < 1.5 or min_ratio_short < 1.5:
         raise Invalid("O corte de outlier precisa ser de pelo menos 1,5×")
+    ai_check = bool(data.get("ai_check", True))
     channel_id = data.get("channel_id") or None
     ch = ChannelRepo(session).get(channel_id) if channel_id else None
     if channel_id and not ch:
@@ -317,7 +321,8 @@ def create_search(session: Session, data: dict, me: int | None) -> dict:
     est = estimate(kind, category, language, terms, links, pages, max_channels, saved)
     s = RadarSearchRepo(session).create(kind=kind, country=country, language=language, category=category,
                                         terms=json.dumps(terms, ensure_ascii=False), links=json.dumps(links), pages=pages,
-                                        max_channels=max_channels, min_ratio=min_ratio, channel_id=channel_id, niche=niche,
+                                        max_channels=max_channels, min_ratio=min_ratio, min_ratio_short=min_ratio_short,
+                                        ai_check=ai_check, channel_id=channel_id, niche=niche,
                                         units_estimated=est, created_by=me, progress="Na fila")
     session.commit()
     return _search_out(s)
@@ -383,7 +388,7 @@ def run_search(bind, search_id: int, yt=None) -> None:
             session.commit()
             before = client.units
             try:
-                while s.status == "rodando" and s.step != "fim":
+                while s.status == "rodando" and s.step != "fim":  # "aguarda_ia" também sai do laço
                     STEPS[s.step](session, s, client)
                     s.units_spent += client.units - before
                     before = client.units
@@ -626,28 +631,157 @@ def upsert_outlier(session: Session, v: RadarVideo, rc: RadarChannel, channel_id
     return o, True
 
 
-def step_outliers(session: Session, s: RadarSearch, yt) -> None:
+def theme_of(s: RadarSearch) -> str:
+    """O tema da pesquisa, em palavras: a categoria e/ou os termos buscados."""
+    cat = TERMS["categorias"].get(s.category, {}).get("nome", "")
+    terms = json.loads(s.terms or "[]")
+    return " · ".join(x for x in (cat, ", ".join(terms)) if x)
+
+
+def outlier_candidates(session: Session, s: RadarSearch) -> list[RadarVideo]:
+    """Vídeos que passam dos cortes (longo: min_ratio; Short: min_ratio_short), sem parciais, com categoria
+    compatível com o tema, no máximo 3 por canal e 50 por pesquisa (maior razão primeiro)."""
     state = _state(s)
     ids = list(dict.fromkeys(state.get("chosen", []) + state.get("reuse", [])))
     rows = RadarVideoRepo(session).list(RadarVideo.channel_id.in_(ids) if ids else RadarVideo.id < 0,
-                                        RadarVideo.ratio >= s.min_ratio, RadarVideo.partial.is_(False),
+                                        RadarVideo.ratio >= min(s.min_ratio, s.min_ratio_short), RadarVideo.partial.is_(False),
                                         RadarVideo.compared >= 3, order_by=[RadarVideo.ratio.desc()])
+    rows = [v for v in rows if v.ratio >= (s.min_ratio_short if v.kind == "short" else s.min_ratio)]
     compat = set(TERMS["compativeis"].get(s.category, [])) if s.category else set()
     if compat:
         rows = [v for v in rows if v.category in compat]  # canal de História também posta Shorts de outros assuntos
+    per_channel: dict[int, int] = {}
+    out = []
+    for v in rows:
+        if per_channel.get(v.channel_id, 0) >= MAX_PER_CHANNEL:
+            continue  # um canal só não domina a lista
+        per_channel[v.channel_id] = per_channel.get(v.channel_id, 0) + 1
+        out.append(v)
+        if len(out) >= MAX_OUTLIERS_PER_SEARCH:
+            break
+    return out
+
+
+def step_outliers(session: Session, s: RadarSearch, yt) -> None:
+    cands = outlier_candidates(session, s)
+    state = {**_state(s), "candidates": [v.id for v in cands]}
+    if s.ai_check and cands and theme_of(s):
+        _save(s, state, "tema", f"{len(cands)} candidatos a outlier: checando o tema pela IA")
+        return
+    _create_outliers(session, s, cands)
+    _save(s, state, "fim", f"{s.outliers_added} outliers novos")
+
+
+def _create_outliers(session: Session, s: RadarSearch, videos: list[RadarVideo]) -> None:
     market = f"{TERMS['paises'].get(s.country, s.country)} · {TERMS['idiomas'].get(s.language, s.language)}"
     cat = TERMS["categorias"].get(s.category, {}).get("nome", "")
     added = 0
-    for v in rows[:MAX_OUTLIERS_PER_SEARCH]:
+    for v in videos:
         rc = RadarChannelRepo(session).get(v.channel_id)
         note = f"Radar ({market}{' · ' + cat if cat else ''}): canal com nota {round(rc.score) if rc.score is not None else '—'}"
         _, new = upsert_outlier(session, v, rc, s.channel_id, s.niche, s.created_by, note)
         added += int(new)
     s.outliers_added = added
-    _save(s, state, "fim", f"{added} outliers novos")
 
 
-STEPS = {"buscar": step_buscar, "ler_canais": step_ler_canais, "uploads": step_uploads, "outliers": step_outliers}
+# ---------------------------------------------------------------- checagem de tema pela IA
+AI_SYSTEM = """Você filtra vídeos do YouTube por tema para o Radar de Nichos de um estúdio de canais.
+
+Tema da pesquisa: {tema}. Idioma do mercado: {idioma}.
+
+Para cada vídeo da lista (id, título, canal, formato), decida se o ASSUNTO do vídeo é do tema. Seja estrito:
+vídeos que só ficaram populares mas tratam de outro assunto ficam fora (fofoca, reality show, games, reação,
+esporte, política do dia, propaganda, vida pessoal do criador, trecho de série ou novela). Um título curto ou
+vago, sem relação clara com o tema, também fica fora. Não invente informação sobre os vídeos.
+
+Entregue SOMENTE pela ferramenta `entregar`: {{"no_tema": ["id", ...], "fora": [{{"id": "...", "motivo": "até 8 palavras"}}]}}.
+Todo id da lista aparece em exatamente uma das duas listas."""
+
+AI_MANUAL = """## Modo manual (chat do claude.ai)
+
+Neste chat não existe a ferramenta `entregar`. Responda APENAS com um único bloco de código ```json contendo
+{"no_tema": [...], "fora": [{"id": "...", "motivo": "..."}]}. Nada de texto antes ou depois do bloco."""
+
+
+def _ai_input(session: Session, s: RadarSearch) -> list[dict]:
+    rows = [RadarVideoRepo(session).get(i) for i in _state(s).get("candidates", [])]
+    names = {c.id: c.title for c in RadarChannelRepo(session).list(RadarChannel.id.in_({v.channel_id for v in rows if v}))} if rows else {}
+    return [{"id": v.youtube_id, "titulo": v.title, "canal": names.get(v.channel_id, ""), "formato": v.kind} for v in rows if v]
+
+
+def ai_prompt(session: Session, search_id: int) -> dict:
+    s = get_search(session, search_id)
+    if s.step != "tema":
+        raise Conflict("Esta pesquisa não está esperando a checagem de tema")
+    system = AI_SYSTEM.format(tema=theme_of(s), idioma=TERMS["idiomas"].get(s.language, s.language))
+    text = (f"{system}\n\n{AI_MANUAL}\n\n---\n\n# VÍDEOS\n\n```json\n"
+            f"{json.dumps(_ai_input(session, s), ensure_ascii=False, indent=2)}\n```")
+    return {"text": text, "count": len(_state(s).get("candidates", []))}
+
+
+def ai_classify(s: RadarSearch, videos: list[dict]) -> dict:
+    """Chama o Claude (ferramenta `entregar` obrigatória). Levanta Invalid se não houver credencial."""
+    from . import agents as agents_svc
+    from .stage_ai import ENTREGAR_TOOL
+
+    cfg = {"model": agents_svc.DEFAULT_MODEL, "api_key_env": "ANTHROPIC_API_KEY", "effort": "low", "max_tokens": 8000}
+    resp = agents_svc.claude_call(cfg, {
+        "system": AI_SYSTEM.format(tema=theme_of(s), idioma=TERMS["idiomas"].get(s.language, s.language)),
+        "messages": [{"role": "user", "content": "# VÍDEOS\n\n```json\n" + json.dumps(videos, ensure_ascii=False, indent=2) + "\n```"}],
+        "tools": [ENTREGAR_TOOL], "tool_choice": {"type": "tool", "name": "entregar"},
+    })
+    block = next((b for b in resp.content if getattr(b, "type", "") == "tool_use"), None)
+    if not block or not isinstance(block.input, dict):
+        raise Invalid("A IA não entregou a lista de vídeos do tema")
+    return block.input
+
+
+def apply_ai(session: Session, s: RadarSearch, answer: dict | None) -> None:
+    """Cria só os outliers que a IA marcou como do tema (answer=None: pula a checagem e cria todos)."""
+    cands = [RadarVideoRepo(session).get(i) for i in _state(s).get("candidates", [])]
+    cands = [v for v in cands if v]
+    if answer is None:
+        keep, note = cands, "checagem de tema pulada"
+    else:
+        ok = {str(x) for x in (answer.get("no_tema") or []) if isinstance(x, (str, int))}
+        keep = [v for v in cands if v.youtube_id in ok]
+        note = f"IA tirou {len(cands) - len(keep)} fora do tema"
+    _create_outliers(session, s, keep)
+    st = _state(s)
+    st["ai"] = {"kept": [v.youtube_id for v in keep], "removed": (answer or {}).get("fora", [])}
+    _save(s, st, "fim", f"{s.outliers_added} outliers novos ({note})")
+    if s.status in ("aguarda_ia", "rodando"):
+        s.status, s.finished_at = "concluida", utcnow()
+        s.progress = f"Concluída: {s.channels_analyzed} canais analisados, {s.outliers_added} outliers novos ({note})"
+
+
+def step_tema(session: Session, s: RadarSearch, yt) -> None:
+    """Com credencial da Anthropic, checa sozinho; sem ela, espera o diretor colar a resposta do claude.ai."""
+    videos = _ai_input(session, s)
+    try:
+        answer = ai_classify(s, videos)
+    except Invalid as e:
+        if "credencial" in e.message.lower() or "ant auth login" in e.message:
+            s.status, s.progress = "aguarda_ia", f"Aguardando a checagem de tema: {len(videos)} candidatos (copie o prompt para o claude.ai)"
+            return
+        raise
+    apply_ai(session, s, answer)
+
+
+def ai_answer(session: Session, search_id: int, resposta: str | None, skip: bool = False) -> dict:
+    from .stage_ai import parse_pasted
+
+    s = get_search(session, search_id)
+    if s.step != "tema" or s.status not in ("aguarda_ia", "erro", "pausada"):
+        raise Conflict("Esta pesquisa não está esperando a checagem de tema")
+    apply_ai(session, s, None if skip else parse_pasted(resposta or ""))
+    s.status = "concluida"
+    session.commit()
+    return _search_out(s)
+
+
+STEPS = {"buscar": step_buscar, "ler_canais": step_ler_canais, "uploads": step_uploads, "outliers": step_outliers,
+         "tema": step_tema}
 
 
 def pending(session: Session) -> list[int]:
@@ -721,7 +855,8 @@ def video_out(v: RadarVideo, outlier_ids: set[str]) -> dict:
     return {"id": v.id, "youtube_id": v.youtube_id, "title": v.title, "published_at": v.published_at, "views": v.views,
             "likes": v.likes, "comments": v.comments, "duration_s": v.duration_s, "kind": v.kind, "thumb_url": v.thumb_url,
             "ratio": v.ratio, "breakout": v.breakout, "partial": v.partial, "base": v.base, "compared": v.compared,
-            "url": _outlier_url(v), "is_outlier": v.youtube_id in outlier_ids}
+            "url": _outlier_url(v), "is_outlier": v.youtube_id in outlier_ids, "category": v.category,
+            "category_name": TERMS["categorias_yt"].get(v.category, "")}
 
 
 def channel_detail(session: Session, channel_id: int) -> dict:

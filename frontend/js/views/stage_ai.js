@@ -115,7 +115,7 @@ function html(w, sel) {
     : `<p class="dim">Você vê as versões, mas só o time do canal e o responsável pelo item trabalham nesta etapa.</p>`}`;
 }
 
-async function copyText(text) {
+export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); toast("Prompt copiado! Cole num chat novo do claude.ai."); return; } catch { /* sem permissão: mostra para copiar à mão */ }
   await modal({ title: "Prompt para o claude.ai", wide: true,
     body: `<p class="dim" style="margin-top:0">Copie tudo (Ctrl+A, Ctrl+C) e cole num chat novo do claude.ai.</p>

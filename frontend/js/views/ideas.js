@@ -3,7 +3,7 @@
 import { api } from "../api.js";
 import { confirmBox, esc, fmtDate, fmtNum, formModal, modal, toast, toastErr } from "../ui.js";
 import { newSearchModal, quotaHtml, searchesHtml } from "./radar.js";
-import { FORMAT_OPTIONS } from "./stage_ai.js";
+import { FORMAT_OPTIONS, copyText } from "./stage_ai.js";
 
 const TABS = { ideas: "💡 Ideias", outliers: "📡 Radar · Outliers", insights: "🧠 Insights" };
 const STATUS = { nova: ["NOVA", "info"], boa: ["BOA", "count"], virou_item: ["VIROU ITEM", "collab"], descartada: ["DESCARTADA", ""] };
@@ -155,6 +155,19 @@ export async function render(el, params, ctx) {
       if (t.closest("[data-radar-new]")) {
         const created = await newSearchModal(radar.meta, channels);
         if (created) { toast(`📡 Pesquisa #${created.id} começou`, "xp"); await load(); }
+      } else if (d("ai-copy")) {
+        const r = await api.post(`/radar/searches/${d("ai-copy")}/ai-prompt`);
+        await copyText(r.text);
+      } else if (d("ai-paste")) {
+        const id = d("ai-paste");
+        const ok = await formModal({ title: "Colar a resposta da IA", submitLabel: "Criar outliers",
+          fields: [{ name: "resposta", label: "Resposta do claude.ai (o bloco ```json)", type: "textarea", required: true }],
+          onSubmit: (v) => api.post(`/radar/searches/${id}/ai-answer`, { resposta: v.resposta }) });
+        if (ok) { toast(`${ok.outliers_added} outliers no tema`, "xp"); await load(); }
+      } else if (d("ai-skip")) {
+        if (await confirmBox("Pular a checagem de tema? Todos os candidatos viram outlier.", "Pular", "gold")) {
+          await api.post(`/radar/searches/${d("ai-skip")}/ai-answer`, { skip: true }); await load();
+        }
       } else if (d("resume")) { await api.post(`/radar/searches/${d("resume")}/resume`); await load(); }
       else if (d("cancel")) {
         if (await confirmBox("Cancelar esta pesquisa? O que já foi lido fica salvo.", "Cancelar pesquisa")) { await api.post(`/radar/searches/${d("cancel")}/cancel`); await load(); }
