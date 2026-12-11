@@ -107,6 +107,26 @@ class InsightRepo(Repository[m.Insight]):
     model = m.Insight
 
 
+class RadarSearchRepo(Repository[m.RadarSearch]):
+    model = m.RadarSearch
+
+
+class RadarChannelRepo(Repository[m.RadarChannel]):
+    model = m.RadarChannel
+
+
+class RadarVideoRepo(Repository[m.RadarVideo]):
+    model = m.RadarVideo
+
+
+class RadarSnapshotRepo(Repository[m.RadarSnapshot]):
+    model = m.RadarSnapshot
+
+
+class RadarCallRepo(Repository[m.RadarCall]):
+    model = m.RadarCall
+
+
 class TaskRepo(Repository[m.Task]):
     model = m.Task
 

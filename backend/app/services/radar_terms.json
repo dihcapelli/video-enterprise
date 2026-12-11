@@ -1,0 +1,1377 @@
+{
+ "paises": {
+  "US": "Estados Unidos",
+  "GB": "Reino Unido",
+  "BR": "Brasil",
+  "DE": "Alemanha",
+  "FR": "França",
+  "IT": "Itália",
+  "ES": "Espanha",
+  "JP": "Japão",
+  "CA": "Canadá",
+  "AU": "Austrália",
+  "MX": "México",
+  "AR": "Argentina"
+ },
+ "idiomas": {
+  "en": "Inglês",
+  "pt": "Português",
+  "es": "Espanhol",
+  "de": "Alemão",
+  "fr": "Francês",
+  "it": "Italiano",
+  "ja": "Japonês"
+ },
+ "idioma_do_pais": {
+  "US": "en",
+  "GB": "en",
+  "BR": "pt",
+  "DE": "de",
+  "FR": "fr",
+  "IT": "it",
+  "ES": "es",
+  "JP": "ja",
+  "CA": "en",
+  "AU": "en",
+  "MX": "es",
+  "AR": "es"
+ },
+ "categorias_yt": {
+  "1": "Filmes e animação",
+  "2": "Automóveis",
+  "10": "Música",
+  "15": "Animais",
+  "17": "Esportes",
+  "19": "Viagens",
+  "20": "Games",
+  "22": "Pessoas e blogs",
+  "23": "Comédia",
+  "24": "Entretenimento",
+  "25": "Notícias e política",
+  "26": "Estilo e tutoriais",
+  "27": "Educação",
+  "28": "Ciência e tecnologia",
+  "29": "ONGs e ativismo"
+ },
+ "compativeis": {
+  "historia": [
+   "27",
+   "22",
+   "24",
+   "1",
+   "25"
+  ],
+  "misterios": [
+   "27",
+   "22",
+   "24",
+   "1"
+  ],
+  "documentarios": [
+   "27",
+   "22",
+   "24",
+   "25",
+   "1"
+  ],
+  "geografia": [
+   "27",
+   "22",
+   "19"
+  ],
+  "natureza": [
+   "15",
+   "27",
+   "22",
+   "19"
+  ],
+  "ciencia": [
+   "28",
+   "27",
+   "22"
+  ],
+  "tecnologia": [
+   "28",
+   "27",
+   "22",
+   "26"
+  ],
+  "psicologia": [
+   "27",
+   "22",
+   "26"
+  ],
+  "economia": [
+   "27",
+   "22",
+   "25"
+  ],
+  "negocios": [
+   "27",
+   "22",
+   "25",
+   "28"
+  ],
+  "politica": [
+   "25",
+   "27",
+   "22"
+  ],
+  "celebridades": [
+   "24",
+   "22",
+   "1"
+  ],
+  "esportes": [
+   "17",
+   "22",
+   "24"
+  ],
+  "curiosidades": [
+   "27",
+   "22",
+   "24",
+   "28"
+  ],
+  "crimes": [
+   "24",
+   "22",
+   "25",
+   "27"
+  ],
+  "educacao": [
+   "27",
+   "28",
+   "22"
+  ],
+  "entretenimento": [
+   "24",
+   "23",
+   "22",
+   "1"
+  ],
+  "lifestyle": [
+   "26",
+   "22"
+  ],
+  "animais": [
+   "15",
+   "22",
+   "27"
+  ],
+  "viagens": [
+   "19",
+   "22"
+  ],
+  "gastronomia": [
+   "26",
+   "22"
+  ],
+  "financas": [
+   "27",
+   "22",
+   "25",
+   "26"
+  ],
+  "desenvolvimento": [
+   "27",
+   "22",
+   "26"
+  ],
+  "diy": [
+   "26",
+   "22"
+  ]
+ },
+ "categorias": {
+  "historia": {
+   "nome": "História",
+   "yt_categoria": "27",
+   "termos": {
+    "en": [
+     "history explained",
+     "untold history",
+     "ancient history documentary"
+    ],
+    "pt": [
+     "história explicada",
+     "história que ninguém conta",
+     "história antiga documentário"
+    ],
+    "es": [
+     "historia explicada",
+     "historia que nadie cuenta",
+     "historia antigua documental"
+    ],
+    "de": [
+     "Geschichte erklärt",
+     "Geschichte Doku",
+     "Antike Geschichte"
+    ],
+    "fr": [
+     "histoire expliquée",
+     "histoire documentaire",
+     "histoire antique"
+    ],
+    "it": [
+     "storia spiegata",
+     "documentario storia",
+     "storia antica"
+    ],
+    "ja": [
+     "歴史 解説",
+     "世界史 解説",
+     "日本史 解説"
+    ]
+   }
+  },
+  "misterios": {
+   "nome": "Mistérios",
+   "yt_categoria": null,
+   "termos": {
+    "en": [
+     "unsolved mysteries",
+     "mystery explained",
+     "strange disappearances"
+    ],
+    "pt": [
+     "mistérios não resolvidos",
+     "mistério explicado",
+     "desaparecimentos misteriosos"
+    ],
+    "es": [
+     "misterios sin resolver",
+     "misterio explicado",
+     "desapariciones misteriosas"
+    ],
+    "de": [
+     "ungelöste Rätsel",
+     "Mysterien erklärt",
+     "mysteriöses Verschwinden"
+    ],
+    "fr": [
+     "mystères non résolus",
+     "mystère expliqué",
+     "disparitions mystérieuses"
+    ],
+    "it": [
+     "misteri irrisolti",
+     "mistero spiegato",
+     "sparizioni misteriose"
+    ],
+    "ja": [
+     "未解決 ミステリー",
+     "謎 解説",
+     "不思議な事件"
+    ]
+   }
+  },
+  "documentarios": {
+   "nome": "Documentários",
+   "yt_categoria": "27",
+   "termos": {
+    "en": [
+     "full documentary",
+     "documentary",
+     "investigative documentary"
+    ],
+    "pt": [
+     "documentário completo",
+     "documentário",
+     "documentário investigativo"
+    ],
+    "es": [
+     "documental completo",
+     "documental",
+     "documental de investigación"
+    ],
+    "de": [
+     "Dokumentation",
+     "Doku deutsch",
+     "Reportage"
+    ],
+    "fr": [
+     "documentaire complet",
+     "documentaire",
+     "reportage"
+    ],
+    "it": [
+     "documentario completo",
+     "documentario",
+     "inchiesta"
+    ],
+    "ja": [
+     "ドキュメンタリー",
+     "ドキュメンタリー 完全版",
+     "密着"
+    ]
+   }
+  },
+  "geografia": {
+   "nome": "Geografia",
+   "yt_categoria": "27",
+   "termos": {
+    "en": [
+     "geography explained",
+     "why this country",
+     "maps explained"
+    ],
+    "pt": [
+     "geografia explicada",
+     "por que este país",
+     "mapas explicados"
+    ],
+    "es": [
+     "geografía explicada",
+     "por qué este país",
+     "mapas explicados"
+    ],
+    "de": [
+     "Geografie erklärt",
+     "warum dieses Land",
+     "Karten erklärt"
+    ],
+    "fr": [
+     "géographie expliquée",
+     "pourquoi ce pays",
+     "cartes expliquées"
+    ],
+    "it": [
+     "geografia spiegata",
+     "perché questo paese",
+     "mappe spiegate"
+    ],
+    "ja": [
+     "地理 解説",
+     "地政学 解説",
+     "地図 解説"
+    ]
+   }
+  },
+  "natureza": {
+   "nome": "Natureza",
+   "yt_categoria": "15",
+   "termos": {
+    "en": [
+     "nature documentary",
+     "wildlife",
+     "amazing nature"
+    ],
+    "pt": [
+     "natureza documentário",
+     "vida selvagem",
+     "natureza incrível"
+    ],
+    "es": [
+     "naturaleza documental",
+     "vida salvaje",
+     "naturaleza increíble"
+    ],
+    "de": [
+     "Natur Doku",
+     "Tierwelt",
+     "faszinierende Natur"
+    ],
+    "fr": [
+     "documentaire nature",
+     "vie sauvage",
+     "nature incroyable"
+    ],
+    "it": [
+     "documentario natura",
+     "fauna selvatica",
+     "natura incredibile"
+    ],
+    "ja": [
+     "自然 ドキュメンタリー",
+     "野生動物",
+     "大自然"
+    ]
+   }
+  },
+  "ciencia": {
+   "nome": "Ciência",
+   "yt_categoria": "28",
+   "termos": {
+    "en": [
+     "science explained",
+     "physics explained",
+     "what if science"
+    ],
+    "pt": [
+     "ciência explicada",
+     "física explicada",
+     "e se ciência"
+    ],
+    "es": [
+     "ciencia explicada",
+     "física explicada",
+     "qué pasaría si ciencia"
+    ],
+    "de": [
+     "Wissenschaft erklärt",
+     "Physik erklärt",
+     "was wäre wenn"
+    ],
+    "fr": [
+     "science expliquée",
+     "physique expliquée",
+     "et si science"
+    ],
+    "it": [
+     "scienza spiegata",
+     "fisica spiegata",
+     "cosa succederebbe se"
+    ],
+    "ja": [
+     "科学 解説",
+     "物理 解説",
+     "もしも 科学"
+    ]
+   }
+  },
+  "tecnologia": {
+   "nome": "Tecnologia",
+   "yt_categoria": "28",
+   "termos": {
+    "en": [
+     "tech explained",
+     "how it works technology",
+     "tech review"
+    ],
+    "pt": [
+     "tecnologia explicada",
+     "como funciona tecnologia",
+     "review tecnologia"
+    ],
+    "es": [
+     "tecnología explicada",
+     "cómo funciona tecnología",
+     "review tecnología"
+    ],
+    "de": [
+     "Technik erklärt",
+     "wie funktioniert",
+     "Tech Test"
+    ],
+    "fr": [
+     "technologie expliquée",
+     "comment ça marche",
+     "test tech"
+    ],
+    "it": [
+     "tecnologia spiegata",
+     "come funziona",
+     "recensione tech"
+    ],
+    "ja": [
+     "テクノロジー 解説",
+     "仕組み 解説",
+     "ガジェット レビュー"
+    ]
+   }
+  },
+  "psicologia": {
+   "nome": "Psicologia",
+   "yt_categoria": "27",
+   "termos": {
+    "en": [
+     "psychology explained",
+     "psychology facts",
+     "why we do"
+    ],
+    "pt": [
+     "psicologia explicada",
+     "fatos de psicologia",
+     "por que fazemos"
+    ],
+    "es": [
+     "psicología explicada",
+     "datos de psicología",
+     "por qué hacemos"
+    ],
+    "de": [
+     "Psychologie erklärt",
+     "Psychologie Fakten",
+     "warum wir"
+    ],
+    "fr": [
+     "psychologie expliquée",
+     "faits psychologie",
+     "pourquoi nous"
+    ],
+    "it": [
+     "psicologia spiegata",
+     "curiosità psicologia",
+     "perché facciamo"
+    ],
+    "ja": [
+     "心理学 解説",
+     "心理学 雑学",
+     "なぜ人は"
+    ]
+   }
+  },
+  "economia": {
+   "nome": "Economia",
+   "yt_categoria": "27",
+   "termos": {
+    "en": [
+     "economics explained",
+     "why prices",
+     "economy explained"
+    ],
+    "pt": [
+     "economia explicada",
+     "por que os preços",
+     "economia do brasil"
+    ],
+    "es": [
+     "economía explicada",
+     "por qué los precios",
+     "economía explicada fácil"
+    ],
+    "de": [
+     "Wirtschaft erklärt",
+     "warum Preise",
+     "Ökonomie einfach"
+    ],
+    "fr": [
+     "économie expliquée",
+     "pourquoi les prix",
+     "économie simple"
+    ],
+    "it": [
+     "economia spiegata",
+     "perché i prezzi",
+     "economia semplice"
+    ],
+    "ja": [
+     "経済 解説",
+     "物価 なぜ",
+     "経済 わかりやすく"
+    ]
+   }
+  },
+  "negocios": {
+   "nome": "Negócios",
+   "yt_categoria": "22",
+   "termos": {
+    "en": [
+     "business case study",
+     "how this company",
+     "rise and fall company"
+    ],
+    "pt": [
+     "estudo de caso empresa",
+     "como essa empresa",
+     "ascensão e queda empresa"
+    ],
+    "es": [
+     "caso de estudio empresa",
+     "cómo esta empresa",
+     "auge y caída empresa"
+    ],
+    "de": [
+     "Unternehmen Fallstudie",
+     "wie diese Firma",
+     "Aufstieg und Fall Firma"
+    ],
+    "fr": [
+     "étude de cas entreprise",
+     "comment cette entreprise",
+     "ascension et chute entreprise"
+    ],
+    "it": [
+     "caso studio azienda",
+     "come questa azienda",
+     "ascesa e caduta azienda"
+    ],
+    "ja": [
+     "企業 解説",
+     "ビジネス 解説",
+     "会社 倒産 理由"
+    ]
+   }
+  },
+  "politica": {
+   "nome": "Política",
+   "yt_categoria": "25",
+   "termos": {
+    "en": [
+     "politics explained",
+     "geopolitics explained",
+     "election explained"
+    ],
+    "pt": [
+     "política explicada",
+     "geopolítica explicada",
+     "eleição explicada"
+    ],
+    "es": [
+     "política explicada",
+     "geopolítica explicada",
+     "elecciones explicadas"
+    ],
+    "de": [
+     "Politik erklärt",
+     "Geopolitik erklärt",
+     "Wahl erklärt"
+    ],
+    "fr": [
+     "politique expliquée",
+     "géopolitique expliquée",
+     "élection expliquée"
+    ],
+    "it": [
+     "politica spiegata",
+     "geopolitica spiegata",
+     "elezioni spiegate"
+    ],
+    "ja": [
+     "政治 解説",
+     "地政学",
+     "選挙 解説"
+    ]
+   }
+  },
+  "celebridades": {
+   "nome": "Celebridades",
+   "yt_categoria": "24",
+   "termos": {
+    "en": [
+     "celebrity story",
+     "what happened to",
+     "celebrity documentary"
+    ],
+    "pt": [
+     "história de famoso",
+     "o que aconteceu com",
+     "documentário famoso"
+    ],
+    "es": [
+     "historia de famoso",
+     "qué pasó con",
+     "documental famoso"
+    ],
+    "de": [
+     "Promi Geschichte",
+     "was wurde aus",
+     "Star Doku"
+    ],
+    "fr": [
+     "histoire de star",
+     "qu'est devenu",
+     "documentaire star"
+    ],
+    "it": [
+     "storia di vip",
+     "che fine ha fatto",
+     "documentario vip"
+    ],
+    "ja": [
+     "芸能人 解説",
+     "現在 芸能人",
+     "有名人 真相"
+    ]
+   }
+  },
+  "esportes": {
+   "nome": "Esportes",
+   "yt_categoria": "17",
+   "termos": {
+    "en": [
+     "sports story",
+     "greatest moments sports",
+     "sports explained"
+    ],
+    "pt": [
+     "história do esporte",
+     "maiores momentos esporte",
+     "esporte explicado"
+    ],
+    "es": [
+     "historia del deporte",
+     "mejores momentos deporte",
+     "deporte explicado"
+    ],
+    "de": [
+     "Sport Geschichte",
+     "größte Momente Sport",
+     "Sport erklärt"
+    ],
+    "fr": [
+     "histoire du sport",
+     "plus grands moments sport",
+     "sport expliqué"
+    ],
+    "it": [
+     "storia dello sport",
+     "momenti storici sport",
+     "sport spiegato"
+    ],
+    "ja": [
+     "スポーツ 解説",
+     "スポーツ 名場面",
+     "スポーツ 歴史"
+    ]
+   }
+  },
+  "curiosidades": {
+   "nome": "Curiosidades",
+   "yt_categoria": "27",
+   "termos": {
+    "en": [
+     "interesting facts",
+     "did you know",
+     "facts you didnt know"
+    ],
+    "pt": [
+     "curiosidades",
+     "você sabia",
+     "fatos que você não sabia"
+    ],
+    "es": [
+     "curiosidades",
+     "sabías que",
+     "datos que no sabías"
+    ],
+    "de": [
+     "interessante Fakten",
+     "wusstest du",
+     "Fakten die du nicht kennst"
+    ],
+    "fr": [
+     "faits intéressants",
+     "le saviez-vous",
+     "faits que vous ignorez"
+    ],
+    "it": [
+     "curiosità",
+     "lo sapevi",
+     "fatti che non sapevi"
+    ],
+    "ja": [
+     "雑学",
+     "知らない事実",
+     "トリビア"
+    ]
+   }
+  },
+  "crimes": {
+   "nome": "Crimes reais",
+   "yt_categoria": "24",
+   "termos": {
+    "en": [
+     "true crime",
+     "true crime documentary",
+     "case explained"
+    ],
+    "pt": [
+     "crimes reais",
+     "caso real documentário",
+     "caso explicado"
+    ],
+    "es": [
+     "crímenes reales",
+     "caso real documental",
+     "caso explicado"
+    ],
+    "de": [
+     "True Crime",
+     "Kriminalfall Doku",
+     "Fall erklärt"
+    ],
+    "fr": [
+     "true crime",
+     "affaire criminelle documentaire",
+     "affaire expliquée"
+    ],
+    "it": [
+     "true crime",
+     "caso di cronaca",
+     "caso spiegato"
+    ],
+    "ja": [
+     "事件 解説",
+     "未解決事件",
+     "実録 事件"
+    ]
+   }
+  },
+  "educacao": {
+   "nome": "Educação",
+   "yt_categoria": "27",
+   "termos": {
+    "en": [
+     "explained simply",
+     "learn in minutes",
+     "lesson explained"
+    ],
+    "pt": [
+     "explicado de forma simples",
+     "aprenda em minutos",
+     "aula explicada"
+    ],
+    "es": [
+     "explicado fácil",
+     "aprende en minutos",
+     "clase explicada"
+    ],
+    "de": [
+     "einfach erklärt",
+     "in Minuten lernen",
+     "Lernvideo"
+    ],
+    "fr": [
+     "expliqué simplement",
+     "apprendre en minutes",
+     "cours expliqué"
+    ],
+    "it": [
+     "spiegato semplice",
+     "impara in minuti",
+     "lezione spiegata"
+    ],
+    "ja": [
+     "わかりやすく 解説",
+     "授業",
+     "勉強 解説"
+    ]
+   }
+  },
+  "entretenimento": {
+   "nome": "Entretenimento",
+   "yt_categoria": "24",
+   "termos": {
+    "en": [
+     "funny challenge",
+     "reaction",
+     "entertainment show"
+    ],
+    "pt": [
+     "desafio engraçado",
+     "reação",
+     "programa entretenimento"
+    ],
+    "es": [
+     "reto divertido",
+     "reacción",
+     "programa entretenimiento"
+    ],
+    "de": [
+     "lustige Challenge",
+     "Reaktion",
+     "Unterhaltung Show"
+    ],
+    "fr": [
+     "défi drôle",
+     "réaction",
+     "divertissement"
+    ],
+    "it": [
+     "sfida divertente",
+     "reazione",
+     "intrattenimento"
+    ],
+    "ja": [
+     "おもしろ 企画",
+     "リアクション",
+     "バラエティ"
+    ]
+   }
+  },
+  "lifestyle": {
+   "nome": "Lifestyle",
+   "yt_categoria": "26",
+   "termos": {
+    "en": [
+     "day in my life",
+     "home organization",
+     "cleaning tips"
+    ],
+    "pt": [
+     "um dia na minha vida",
+     "organização da casa",
+     "dicas de limpeza"
+    ],
+    "es": [
+     "un día en mi vida",
+     "organización del hogar",
+     "trucos de limpieza"
+    ],
+    "de": [
+     "ein Tag in meinem Leben",
+     "Ordnung zuhause",
+     "Putztipps"
+    ],
+    "fr": [
+     "une journée avec moi",
+     "organisation maison",
+     "astuces ménage"
+    ],
+    "it": [
+     "una giornata con me",
+     "organizzazione casa",
+     "trucchi pulizia"
+    ],
+    "ja": [
+     "ルーティン",
+     "片付け",
+     "掃除 コツ"
+    ]
+   }
+  },
+  "animais": {
+   "nome": "Animais",
+   "yt_categoria": "15",
+   "termos": {
+    "en": [
+     "animal facts",
+     "animals explained",
+     "rescue animal"
+    ],
+    "pt": [
+     "curiosidades animais",
+     "animais explicados",
+     "resgate animal"
+    ],
+    "es": [
+     "datos de animales",
+     "animales explicados",
+     "rescate animal"
+    ],
+    "de": [
+     "Tier Fakten",
+     "Tiere erklärt",
+     "Tierrettung"
+    ],
+    "fr": [
+     "faits animaux",
+     "animaux expliqués",
+     "sauvetage animal"
+    ],
+    "it": [
+     "curiosità animali",
+     "animali spiegati",
+     "salvataggio animale"
+    ],
+    "ja": [
+     "動物 雑学",
+     "動物 解説",
+     "保護 動物"
+    ]
+   }
+  },
+  "viagens": {
+   "nome": "Viagens",
+   "yt_categoria": "19",
+   "termos": {
+    "en": [
+     "travel vlog",
+     "travel guide",
+     "cheapest country to visit"
+    ],
+    "pt": [
+     "vlog de viagem",
+     "roteiro de viagem",
+     "país mais barato para viajar"
+    ],
+    "es": [
+     "vlog de viaje",
+     "guía de viaje",
+     "país más barato para viajar"
+    ],
+    "de": [
+     "Reise Vlog",
+     "Reiseführer",
+     "günstigstes Reiseland"
+    ],
+    "fr": [
+     "vlog voyage",
+     "guide de voyage",
+     "pays le moins cher"
+    ],
+    "it": [
+     "vlog viaggio",
+     "guida di viaggio",
+     "paese più economico"
+    ],
+    "ja": [
+     "旅行 vlog",
+     "旅行 ガイド",
+     "海外旅行"
+    ]
+   }
+  },
+  "gastronomia": {
+   "nome": "Gastronomia",
+   "yt_categoria": "26",
+   "termos": {
+    "en": [
+     "easy recipe",
+     "street food",
+     "food history"
+    ],
+    "pt": [
+     "receita fácil",
+     "comida de rua",
+     "história da comida"
+    ],
+    "es": [
+     "receta fácil",
+     "comida callejera",
+     "historia de la comida"
+    ],
+    "de": [
+     "einfaches Rezept",
+     "Streetfood",
+     "Geschichte des Essens"
+    ],
+    "fr": [
+     "recette facile",
+     "street food",
+     "histoire de la cuisine"
+    ],
+    "it": [
+     "ricetta facile",
+     "cibo di strada",
+     "storia del cibo"
+    ],
+    "ja": [
+     "簡単 レシピ",
+     "屋台 グルメ",
+     "料理 歴史"
+    ]
+   }
+  },
+  "financas": {
+   "nome": "Finanças",
+   "yt_categoria": "22",
+   "termos": {
+    "en": [
+     "personal finance",
+     "how to invest",
+     "money explained"
+    ],
+    "pt": [
+     "finanças pessoais",
+     "como investir",
+     "dinheiro explicado"
+    ],
+    "es": [
+     "finanzas personales",
+     "cómo invertir",
+     "dinero explicado"
+    ],
+    "de": [
+     "Finanzen",
+     "wie investieren",
+     "Geld erklärt"
+    ],
+    "fr": [
+     "finances personnelles",
+     "comment investir",
+     "argent expliqué"
+    ],
+    "it": [
+     "finanza personale",
+     "come investire",
+     "soldi spiegati"
+    ],
+    "ja": [
+     "お金 解説",
+     "投資 初心者",
+     "節約 術"
+    ]
+   }
+  },
+  "desenvolvimento": {
+   "nome": "Desenvolvimento pessoal",
+   "yt_categoria": "22",
+   "termos": {
+    "en": [
+     "self improvement",
+     "productivity tips",
+     "discipline"
+    ],
+    "pt": [
+     "desenvolvimento pessoal",
+     "dicas de produtividade",
+     "disciplina"
+    ],
+    "es": [
+     "desarrollo personal",
+     "consejos de productividad",
+     "disciplina"
+    ],
+    "de": [
+     "Selbstverbesserung",
+     "Produktivität Tipps",
+     "Disziplin"
+    ],
+    "fr": [
+     "développement personnel",
+     "conseils productivité",
+     "discipline"
+    ],
+    "it": [
+     "crescita personale",
+     "consigli produttività",
+     "disciplina"
+    ],
+    "ja": [
+     "自己啓発",
+     "生産性 コツ",
+     "習慣"
+    ]
+   }
+  },
+  "diy": {
+   "nome": "DIY",
+   "yt_categoria": "26",
+   "termos": {
+    "en": [
+     "diy project",
+     "how to build",
+     "restoration"
+    ],
+    "pt": [
+     "faça você mesmo",
+     "como fazer",
+     "restauração"
+    ],
+    "es": [
+     "hazlo tú mismo",
+     "cómo hacer",
+     "restauración"
+    ],
+    "de": [
+     "DIY Projekt",
+     "selber bauen",
+     "Restaurierung"
+    ],
+    "fr": [
+     "diy projet",
+     "comment fabriquer",
+     "restauration"
+    ],
+    "it": [
+     "fai da te",
+     "come costruire",
+     "restauro"
+    ],
+    "ja": [
+     "DIY",
+     "作り方",
+     "レストア"
+    ]
+   }
+  },
+  "outros": {
+   "nome": "Outros",
+   "yt_categoria": null,
+   "termos": {
+    "en": [
+     "explained",
+     "story of",
+     "documentary"
+    ],
+    "pt": [
+     "explicado",
+     "a história de",
+     "documentário"
+    ],
+    "es": [
+     "explicado",
+     "la historia de",
+     "documental"
+    ],
+    "de": [
+     "erklärt",
+     "die Geschichte von",
+     "Doku"
+    ],
+    "fr": [
+     "expliqué",
+     "l'histoire de",
+     "documentaire"
+    ],
+    "it": [
+     "spiegato",
+     "la storia di",
+     "documentario"
+    ],
+    "ja": [
+     "解説",
+     "物語",
+     "ドキュメンタリー"
+    ]
+   }
+  }
+ },
+ "marcadores": {
+  "pt": [
+   "de",
+   "que",
+   "não",
+   "você",
+   "uma",
+   "para",
+   "com",
+   "como",
+   "mais",
+   "isso",
+   "muito",
+   "está",
+   "são",
+   "por",
+   "quando",
+   "porque",
+   "história",
+   "mundo",
+   "ciência",
+   "aqui",
+   "também",
+   "ele",
+   "ela",
+   "nós",
+   "vocês"
+  ],
+  "en": [
+   "the",
+   "and",
+   "you",
+   "that",
+   "this",
+   "with",
+   "what",
+   "how",
+   "why",
+   "for",
+   "are",
+   "was",
+   "your",
+   "from",
+   "have",
+   "they",
+   "will",
+   "just",
+   "about",
+   "when",
+   "world",
+   "history",
+   "science",
+   "it",
+   "is"
+  ],
+  "es": [
+   "que",
+   "los",
+   "las",
+   "del",
+   "por",
+   "una",
+   "para",
+   "con",
+   "como",
+   "más",
+   "esto",
+   "muy",
+   "está",
+   "son",
+   "cuando",
+   "porque",
+   "historia",
+   "mundo",
+   "ciencia",
+   "también",
+   "qué",
+   "el",
+   "y",
+   "es",
+   "pero"
+  ],
+  "de": [
+   "der",
+   "die",
+   "das",
+   "und",
+   "nicht",
+   "ist",
+   "ein",
+   "eine",
+   "ich",
+   "mit",
+   "auf",
+   "für",
+   "wie",
+   "was",
+   "warum",
+   "auch",
+   "wird",
+   "sich",
+   "geschichte",
+   "welt",
+   "wissenschaft",
+   "zu",
+   "den",
+   "von",
+   "es"
+  ],
+  "fr": [
+   "les",
+   "des",
+   "est",
+   "une",
+   "pour",
+   "pas",
+   "que",
+   "qui",
+   "dans",
+   "avec",
+   "sur",
+   "comment",
+   "pourquoi",
+   "plus",
+   "tout",
+   "nous",
+   "vous",
+   "histoire",
+   "monde",
+   "science",
+   "le",
+   "la",
+   "et",
+   "du",
+   "ce"
+  ],
+  "it": [
+   "che",
+   "non",
+   "della",
+   "per",
+   "una",
+   "sono",
+   "con",
+   "come",
+   "perché",
+   "questo",
+   "anche",
+   "più",
+   "nel",
+   "degli",
+   "delle",
+   "storia",
+   "mondo",
+   "scienza",
+   "il",
+   "lo",
+   "gli",
+   "di",
+   "e",
+   "è",
+   "cosa"
+  ]
+ }
+}

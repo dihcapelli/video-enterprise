@@ -9,9 +9,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .errors import Invalid
@@ -87,18 +89,36 @@ def chunks(items: list, size: int = 50) -> list[list]:
 
 @dataclass
 class YouTubeClient:
-    """Chamadas HTTP à API. `units` soma a cota gasta nesta coleta."""
+    """Chamadas HTTP à API. `units` soma a cota gasta por este cliente.
+
+    budget(custo) é chamado antes de cada chamada e levanta erro se ela passaria do teto;
+    on_call(endpoint, unidades, status, ms) registra cada chamada (sem a chave)."""
 
     key: str
     timeout: int = 20
     units: int = 0
     calls: list[str] = field(default_factory=list)
+    budget: Callable[[int], None] | None = None
+    on_call: Callable[[str, int, str, int], None] | None = None
 
     def _get(self, endpoint: str, params: dict) -> dict:
+        cost = COST[endpoint]
+        if self.budget:
+            self.budget(cost)
         qs = urllib.parse.urlencode({**{k: v for k, v in params.items() if v not in (None, "")}, "key": self.key})
         req = urllib.request.Request(f"{BASE}/{endpoint}?{qs}", headers={"Accept": "application/json"})
-        self.units += COST[endpoint]
+        self.units += cost
         self.calls.append(endpoint)
+        t0, status = time.monotonic(), "erro"
+        try:
+            data = self._send(req)
+            status = "ok"
+            return data
+        finally:
+            if self.on_call:
+                self.on_call(endpoint, cost, status, int((time.monotonic() - t0) * 1000))
+
+    def _send(self, req) -> dict:
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
                 return json.loads(r.read() or b"{}")
@@ -133,6 +153,23 @@ class YouTubeClient:
             out += self._get("channels", {**params, "id": ",".join(part)}).get("items", [])
         return out
 
+    def search(self, q: str, region: str | None = None, language: str | None = None, category: str | None = None,
+               page_token: str | None = None) -> dict:
+        """search.list de vídeos: 100 unidades por página de até 50. Devolve {items, nextPageToken}."""
+        return self._get("search", {"part": "snippet", "type": "video", "q": q, "maxResults": 50, "regionCode": region,
+                                    "relevanceLanguage": language, "videoCategoryId": category, "pageToken": page_token})
+
+    def popular(self, region: str, category: str | None = None) -> list[dict]:
+        """Vídeos em alta no país (e na categoria): 1 unidade. Categoria sem "em alta" devolve lista vazia."""
+        try:
+            r = self._get("videos", {"part": "snippet,statistics,contentDetails", "chart": "mostPopular",
+                                     "regionCode": region, "videoCategoryId": category, "maxResults": 50})
+        except Invalid as e:
+            if category and ("404" in e.message or "400" in e.message):
+                return []
+            raise
+        return r.get("items", [])
+
     def uploads(self, playlist_id: str, limit: int = 50) -> list[str]:
         """Ids dos vídeos mais recentes do canal (playlist de uploads), até `limit`."""
         ids: list[str] = []
@@ -147,8 +184,8 @@ class YouTubeClient:
         return ids[:limit]
 
 
-def client() -> YouTubeClient:
+def client(budget=None, on_call=None) -> YouTubeClient:
     key = api_key()
     if not key:
         raise Invalid("Falta a chave da YouTube Data API: coloque YOUTUBE_API_KEY=... no arquivo .env e reinicie o Studio.")
-    return YouTubeClient(key)
+    return YouTubeClient(key, budget=budget, on_call=on_call)

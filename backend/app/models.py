@@ -286,6 +286,120 @@ class Outlier(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
+class RadarSearch(Base):
+    """Pesquisa do Radar: fila de etapas guardada no banco (retoma de onde parou)."""
+
+    __tablename__ = "radar_searches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(15), default="rapido")  # rapido | personalizado | atualizar
+    country: Mapped[str] = mapped_column(String(2), default="BR")
+    language: Mapped[str] = mapped_column(String(5), default="pt")
+    category: Mapped[str] = mapped_column(String(30), default="")  # chave de radar_terms.json (historia, ciencia...)
+    terms: Mapped[str] = mapped_column(Text, default="[]")  # JSON
+    links: Mapped[str] = mapped_column(Text, default="[]")  # JSON: links e @ de canais e vídeos
+    pages: Mapped[int] = mapped_column(Integer, default=1)
+    max_channels: Mapped[int] = mapped_column(Integer, default=30)
+    min_ratio: Mapped[float] = mapped_column(Float, default=5.0)  # vídeo vira outlier a partir deste ×
+    channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"), nullable=True)
+    niche: Mapped[str] = mapped_column(String(60), default="")  # nicho dos outliers criados
+    status: Mapped[str] = mapped_column(String(12), default="fila", index=True)  # fila|rodando|pausada|concluida|erro|cancelada
+    step: Mapped[str] = mapped_column(String(20), default="buscar")
+    state: Mapped[str] = mapped_column(Text, default="{}")  # JSON: candidatos, canais escolhidos, posição
+    progress: Mapped[str] = mapped_column(String(200), default="")
+    units_estimated: Mapped[int] = mapped_column(Integer, default=0)
+    units_spent: Mapped[int] = mapped_column(Integer, default=0)
+    channels_analyzed: Mapped[int] = mapped_column(Integer, default=0)
+    outliers_added: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("directors.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class RadarChannel(Base):
+    """Canal do YouTube analisado pelo Radar, com as notas de 0 a 100."""
+
+    __tablename__ = "radar_channels"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    youtube_id: Mapped[str] = mapped_column(String(40), unique=True)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    handle: Mapped[str] = mapped_column(String(100), default="")
+    country: Mapped[str] = mapped_column(String(2), default="")
+    language: Mapped[str] = mapped_column(String(5), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    thumb_url: Mapped[str] = mapped_column(String(300), default="")
+    created_yt: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    subscribers: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    views: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    video_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    uploads_playlist: Mapped[str] = mapped_column(String(60), default="")
+    scores: Mapped[str] = mapped_column(Text, default="{}")  # JSON: notas com a conta (como)
+    metrics: Mapped[str] = mapped_column(Text, default="{}")  # JSON: média, mediana, ritmo, formato...
+    score: Mapped[float | None] = mapped_column(Float, nullable=True, index=True)  # nota final
+    incomplete: Mapped[bool] = mapped_column(Boolean, default=False)
+    favorite: Mapped[bool] = mapped_column(Boolean, default=False)
+    watch: Mapped[bool] = mapped_column(Boolean, default=False)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str] = mapped_column(String(30), default="")
+    last_search_id: Mapped[int | None] = mapped_column(ForeignKey("radar_searches.id", ondelete="SET NULL"), nullable=True)
+    analyzed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class RadarVideo(Base):
+    __tablename__ = "radar_videos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    youtube_id: Mapped[str] = mapped_column(String(20), unique=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("radar_channels.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    views: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    likes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    comments: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    duration_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kind: Mapped[str] = mapped_column(String(10), default="longo")
+    thumb_url: Mapped[str] = mapped_column(String(300), default="")
+    ratio: Mapped[float | None] = mapped_column(Float, nullable=True, index=True)
+    breakout: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    partial: Mapped[bool] = mapped_column(Boolean, default=False)
+    base: Mapped[float | None] = mapped_column(Float, nullable=True)
+    compared: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class RadarSnapshot(Base):
+    """Uma leitura por canal e dia (variação de inscritos no crescimento)."""
+
+    __tablename__ = "radar_channel_snapshots"
+    __table_args__ = (UniqueConstraint("channel_id", "day", name="uq_radar_snapshot_day"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("radar_channels.id", ondelete="CASCADE"), index=True)
+    day: Mapped[date] = mapped_column(Date)
+    subscribers: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    views: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    videos: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class RadarCall(Base):
+    """Cada chamada à YouTube Data API (sem a chave), para o medidor de cota."""
+
+    __tablename__ = "radar_calls"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    source: Mapped[str] = mapped_column(String(15), default="radar")  # radar | resultados | outliers
+    endpoint: Mapped[str] = mapped_column(String(20))
+    units: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(10), default="ok")  # ok | erro
+    ms: Mapped[int] = mapped_column(Integer, default=0)
+    search_id: Mapped[int | None] = mapped_column(ForeignKey("radar_searches.id", ondelete="SET NULL"), nullable=True)
+
+
 class Idea(Base):
     """Banco de ideias: anotadas à mão ou guardadas da Sala de Pesquisa; viram item de produção."""
 

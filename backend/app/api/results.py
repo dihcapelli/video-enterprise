@@ -5,6 +5,7 @@ from fastapi import APIRouter
 
 from ..services import performance as perf_svc
 from ..services import permissions as perm
+from ..services import radar as radar_svc
 from ..services import youtube as yt_svc
 from .deps import DB, Me
 
@@ -21,5 +22,5 @@ def channel_results(channel_id: int, db: DB):
 def collect_now(channel_id: int, db: DB, me: Me):
     """Lê agora o YouTube para este canal (custa poucas unidades da cota diária)."""
     perm.require_channel(db, me, channel_id)
-    out = perf_svc.collect(db, yt_svc.client(), channel_id)
+    out = perf_svc.collect(db, yt_svc.client(on_call=radar_svc.call_logger(db.get_bind(), "resultados")), channel_id)
     return {**out, "results": perf_svc.results(db, channel_id)}

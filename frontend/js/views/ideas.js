@@ -2,9 +2,10 @@
 // A Sala de Pesquisa usa os outliers e os insights; a Embalagem usa os insights.
 import { api } from "../api.js";
 import { confirmBox, esc, fmtDate, fmtNum, formModal, modal, toast, toastErr } from "../ui.js";
+import { newSearchModal, quotaHtml, searchesHtml } from "./radar.js";
 import { FORMAT_OPTIONS } from "./stage_ai.js";
 
-const TABS = { ideas: "💡 Ideias", outliers: "📈 Outliers", insights: "🧠 Insights" };
+const TABS = { ideas: "💡 Ideias", outliers: "📡 Radar · Outliers", insights: "🧠 Insights" };
 const STATUS = { nova: ["NOVA", "info"], boa: ["BOA", "count"], virou_item: ["VIROU ITEM", "collab"], descartada: ["DESCARTADA", ""] };
 const CATEGORIES = [["thumb", "Thumb"], ["titulo", "Título"], ["gancho", "Gancho"], ["roteiro", "Roteiro"], ["formato", "Formato"], ["geral", "Geral"]];
 const FORMAT_LABEL = { longo: "LONGO", short: "SHORT", "longo+short": "LONGO + SHORT" };
@@ -19,6 +20,8 @@ export async function render(el, params, ctx) {
   let statusFilter = sessionStorage.getItem("studio.ideas.status") || "abertas";
   let kindFilter = "";
   let rows = [];
+  let radar = null; // {meta, searches, quota} na aba Radar · Outliers
+  let poll = null;
 
   const channelOpts = (empty) => [["", empty], ...channels.filter((c) => c.can_edit !== false).map((c) => [c.id, c.name])];
   const scopeTag = (r) => (r.channel_id ? `<span class="tag">${esc(chName[r.channel_id] || r.channel_name || "canal")}</span>`
@@ -73,7 +76,7 @@ export async function render(el, params, ctx) {
   const outlierHtml = (o) => `<li><div class="grow">
       <div class="row" style="gap:6px"><span class="badge count" title="Views ÷ mediana do canal de referência">${x(o.multiplier)}</span>
         <a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(o.title || o.url)}</b></a>
-        <span class="badge">${o.kind === "short" ? "SHORT" : "LONGO"}</span> ${scopeTag(o)}</div>
+        <span class="badge">${o.kind === "short" ? "SHORT" : "LONGO"}</span> ${o.origin === "radar" ? `<span class="badge info">📡 RADAR</span>` : ""} ${scopeTag(o)}</div>
       <small>${esc(o.ref_channel || "canal ?")} · ${fmtNum(o.views)} views${o.base ? ` · mediana ${fmtNum(o.base)}` : ""}${o.year ? ` · ${o.year}` : ""}${o.origin === "youtube" ? " · lido do YouTube" : ""}</small>
       ${o.notes ? `<div class="talk-text dim">${esc(o.notes)}</div>` : ""}</div>
       <div class="row" style="gap:4px">
@@ -93,8 +96,27 @@ export async function render(el, params, ctx) {
     rows = tab === "ideas" ? await api.get("/ideas", { ...q, status: statusFilter === "todas" ? "" : statusFilter })
       : tab === "outliers" ? await api.get("/outliers", { ...q, kind: kindFilter })
       : await api.get("/insights", q);
+    if (tab === "outliers") {
+      const [meta, sr] = await Promise.all([radar?.meta ? radar.meta : api.get("/radar/meta"), api.get("/radar/searches")]);
+      radar = { meta, searches: sr.items, quota: sr.quota };
+      // Pesquisa em andamento: a lista se atualiza sozinha (e os outliers novos aparecem).
+      clearTimeout(poll);
+      if (sr.items.some((x) => ["fila", "rodando"].includes(x.status))) {
+        poll = setTimeout(() => { if (document.body.contains(el) && tab === "outliers") load().catch(() => {}); }, 4000);
+      }
+    }
     paint();
   };
+  const radarHtml = () => `<section class="panel" style="margin-bottom:16px">
+      <div class="panel-title"><h2>📡 RADAR DE NICHOS</h2><div class="row" style="gap:4px">
+        <a class="btn sm" href="#/radar">Canais analisados ›</a>
+        <button class="btn sm primary" data-radar-new ${radar.meta.has_key ? "" : "disabled"}>+ Nova pesquisa</button></div></div>
+      ${radar.meta.has_key ? "" : `<p class="dim">Falta a chave do YouTube (YOUTUBE_API_KEY no .env) para pesquisar.</p>`}
+      <p class="dim" style="margin-top:0">Cada pesquisa acha canais no YouTube, dá notas de 0 a 100 e já separa como outlier todo vídeo
+        que passou do corte escolhido (ex.: 5× a mediana do próprio canal). Os outliers caem na lista abaixo e vão para a Sala de Pesquisa.</p>
+      ${quotaHtml(radar.quota)}
+      ${searchesHtml(radar.searches.slice(0, 5))}
+    </section>`;
   const sub = (key, opts, cur) => `<nav class="pf-filter">${opts.map(([v, l]) => `<button class="btn sm ${cur === v ? "active" : ""}" data-${key}="${v}">${l}</button>`).join("")}</nav>`;
   const paint = () => {
     const html = { ideas: ideaHtml, outliers: outlierHtml, insights: insightHtml }[tab];
@@ -105,9 +127,10 @@ export async function render(el, params, ctx) {
       <nav class="channel-tabs" aria-label="Seções">${Object.entries(TABS).map(([k, l]) => `<a class="btn sm ${k === tab ? "active" : ""}" href="#/ideas/${k}">${l}</a>`).join("")}</nav>
       <p class="dim">${{
         ideas: "Guarde ideias para depois. As que a Sala de Pesquisa sugere e vocês não escolhem também caem aqui. \"Virar item\" cria o card no quadro do canal.",
-        outliers: "Vídeos que fizeram muito mais views que a mediana do próprio canal. A Sala de Pesquisa recebe os do canal, os do mesmo nicho e os gerais, e cada ideia copia um padrão deles. Com a chave do YouTube, basta colar o link.",
+        outliers: "Outliers são vídeos que fizeram muito mais views que a mediana do próprio canal. Eles chegam pelo Radar ou à mão (\"+ Outlier\", basta o link). A Sala de Pesquisa recebe os do canal, os do mesmo nicho e os gerais.",
         insights: "Aprendizados de vocês (o que funciona em thumb, título, gancho...). Os marcados com 🤖 vão para as salas de Pesquisa e Embalagem, e valem mais que as suposições do agente.",
       }[tab]}</p>
+      ${tab === "outliers" && radar ? radarHtml() : ""}
       <div class="row" style="gap:8px;margin-bottom:8px">
         <select data-channel aria-label="Canal" style="max-width:260px"><option value="">Todos os canais</option>
           ${channels.map((c) => `<option value="${c.id}" ${String(c.id) === String(channelFilter) ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
@@ -129,7 +152,13 @@ export async function render(el, params, ctx) {
     const t = e.target;
     const d = (k) => t.closest(`[data-${k}]`)?.dataset[k.replace(/-(\w)/g, (_, c) => c.toUpperCase())];
     try {
-      if (d("status") !== undefined) { statusFilter = d("status"); sessionStorage.setItem("studio.ideas.status", statusFilter); await load(); }
+      if (t.closest("[data-radar-new]")) {
+        const created = await newSearchModal(radar.meta, channels);
+        if (created) { toast(`📡 Pesquisa #${created.id} começou`, "xp"); await load(); }
+      } else if (d("resume")) { await api.post(`/radar/searches/${d("resume")}/resume`); await load(); }
+      else if (d("cancel")) {
+        if (await confirmBox("Cancelar esta pesquisa? O que já foi lido fica salvo.", "Cancelar pesquisa")) { await api.post(`/radar/searches/${d("cancel")}/cancel`); await load(); }
+      } else if (d("status") !== undefined) { statusFilter = d("status"); sessionStorage.setItem("studio.ideas.status", statusFilter); await load(); }
       else if (d("kind") !== undefined) { kindFilter = d("kind"); await load(); }
       else if (t.closest("[data-new]")) {
         const ok = tab === "ideas" ? await formModal({ title: "Nova ideia", fields: ideaForm(), submitLabel: "Guardar", onSubmit: (v) => api.post("/ideas", ideaBody(v)) })

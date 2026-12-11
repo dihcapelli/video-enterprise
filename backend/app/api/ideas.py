@@ -13,6 +13,7 @@ from ..services import ideas as ideas_svc
 from ..services import item_talk as talk
 from ..services import permissions as perm
 from ..services import production as production_svc
+from ..services import radar as radar_svc
 from ..services import youtube as yt_svc
 from .deps import DB, Me
 
@@ -36,7 +37,8 @@ def list_outliers(db: DB, channel_id: int | None = None, niche: str | None = Non
 def create_outlier(body: s.OutlierIn, db: DB, me: Me):
     """Com YOUTUBE_API_KEY e fetch=true, basta o link: o Studio lê os números e calcula o multiplicador."""
     _scope(db, me, body.channel_id)
-    yt = yt_svc.client() if body.fetch and yt_svc.api_key() and yt_svc.video_id(body.url) else None
+    yt = (yt_svc.client(on_call=radar_svc.call_logger(db.get_bind(), "outliers"))
+          if body.fetch and yt_svc.api_key() and yt_svc.video_id(body.url) else None)
     return ideas_svc.create_outlier(db, body.model_dump(exclude={"fetch"}), me, yt)
 
 
@@ -51,7 +53,7 @@ def update_outlier(outlier_id: int, body: s.OutlierPatch, db: DB, me: Me):
 @router.post("/outliers/{outlier_id}/refresh")
 def refresh_outlier(outlier_id: int, db: DB, me: Me):
     _scope(db, me, ideas_svc.get_outlier(db, outlier_id).channel_id)
-    return ideas_svc.refresh_outlier(db, outlier_id, yt_svc.client())
+    return ideas_svc.refresh_outlier(db, outlier_id, yt_svc.client(on_call=radar_svc.call_logger(db.get_bind(), "outliers")))
 
 
 @router.delete("/outliers/{outlier_id}", status_code=204)

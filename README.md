@@ -86,6 +86,7 @@ A documentação interativa da API fica em **http://localhost:8000/api/docs**.
 | `CORS_ORIGINS` | `capacitor://localhost,http://localhost` | Origens liberadas para um frontend separado |
 | `SERVE_FRONTEND` | `1` | `0` = só a API (frontend hospedado em outro lugar) |
 | `ANTHROPIC_API_KEY` | — | Chave para os agentes de IA. Alternativa sem chave: `ant auth login` no computador que roda o Studio. Cada agente pode usar outra variável (campo "Variável da chave de API") |
+| `RADAR_DAILY_QUOTA` | `5000` | Teto diário de cota que o Radar se permite gastar (a cota do Google é de 10.000 por dia e zera às 5h de Brasília) |
 | `YOUTUBE_API_KEY` | — | Chave da YouTube Data API v3 para a página Resultados (views, likes e comentários dos vídeos publicados, comparados com a mediana do canal). Sem ela, a página explica como configurar |
 | `AGENT_SCHEDULER` | `1` | `0` = desliga a execução automática de agentes com intervalo (e a coleta diária do YouTube) |
 | `LLM_MODE`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `LLM_API_BASE_URL`, `LLM_API_MODEL`, `LLM_API_KEY`... | ver `.env.example` | Motor LLM do orquestrador (também ajustável na tela) |
@@ -111,6 +112,7 @@ O resultado pode virar **nota** ou **tarefa** num módulo. Agentes com intervalo
 ### Esteira com IA, Resultados e Ideias
 - **Esteira com IA por etapa:** em **Pipelines**, "🤖 Instalar Esteira Animação 2D" cria o pipeline Pesquisa → Roteiro → Embalagem → Plano de animação → Animação/Edição → Revisão → Publicação com os agentes das salas (prompts em `backend/app/prompts/salas`). No quadro, o botão 🤖 do card gera versões (API da Anthropic) ou monta o prompt para colar no claude.ai; aprovar conclui a etapa e dá o XP. O **🤖 Briefing da IA** do canal diz aos agentes idioma, tom e estilo visual.
 - **Resultados** (botão em Dados e no canal): com `YOUTUBE_API_KEY`, cada vídeo publicado é comparado com a mediana do próprio canal (mesmo formato, 7 dias ou mais). Coleta 1 vez por dia; inscritos e views entram na Foto do Dia.
+- **Radar de Nichos** (Ideias → 📡 Radar · Outliers): pesquisas no YouTube (Rápido ~370 unidades, Personalizado com termos e links, Atualizar favoritos). Cada canal achado ganha notas de 0 a 100 (crescimento, desempenho, recorrência, maturidade, como no hub) e cada vídeo que passa do corte escolhido (ex.: 5× a mediana do próprio canal) **vira outlier sozinho**. A pesquisa roda em segundo plano e retoma de onde parou; o Radar tem teto próprio de cota (`RADAR_DAILY_QUOTA`, padrão 5000 das 10.000 diárias) e o medidor mostra o gasto do dia.
 - **Ideias** (botão em Produção): banco de ideias ("virar item" cria o card), **outliers** (com a chave do YouTube, basta o link: o Studio calcula o multiplicador) e **insights** dos diretores. A Sala de Pesquisa recebe os outliers do canal, do nicho e os gerais; Pesquisa e Embalagem recebem os insights marcados com 🤖. As ideias que a Pesquisa sugere e vocês não escolhem ficam guardadas no banco.
 
 ### Orquestrador de agentes (Ollama local ou API)

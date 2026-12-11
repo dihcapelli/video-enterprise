@@ -138,7 +138,7 @@ def test_collect_results_snapshot_and_highlight(client, monkeypatch):
 
     fake = FakeYT(extra=[video("bomba000000", 1500, 10, 600), video("bombashort0", 4000, 3, 40),
                          video("normal00000", 300, 8, 600)])
-    monkeypatch.setattr(yt, "client", lambda: fake)
+    monkeypatch.setattr(yt, "client", lambda **_: fake)
     out = client.post(f"/api/results/{ch['id']}/collect")
     assert out.status_code == 200, out.text
     out = out.json()
@@ -180,7 +180,7 @@ def test_channel_found_by_videos_and_errors_per_channel(client, monkeypatch):
     it = client.post("/api/items", json={"channel_id": ch["id"], "title": "X"}).json()
     client.patch(f"/api/items/{it['id']}", json={"published_url": "https://youtu.be/xxxx0000000"})
     fake = FakeYT(extra=[video("xxxx0000000", 10, 9, 600)])
-    monkeypatch.setattr(yt, "client", lambda: fake)
+    monkeypatch.setattr(yt, "client", lambda **_: fake)
     res = client.post(f"/api/results/{ch['id']}/collect").json()["results"]
     assert res["youtube"]["channel_id"] == "UCmeu0000000000000000000" and res["rows"][0]["ratio"] == 0.03
 
@@ -249,7 +249,7 @@ def test_results_show_approved_packaging(client, monkeypatch):
                        final_json=json.dumps(emb), approved_at=utcnow()))
     db.commit()
     db.close()
-    monkeypatch.setattr(yt, "client", lambda: FakeYT(extra=[video("bomba000000", 1750, 10, 600)]))
+    monkeypatch.setattr(yt, "client", lambda **_: FakeYT(extra=[video("bomba000000", 1750, 10, 600)]))
     row = client.post(f"/api/results/{ch['id']}/collect").json()["results"]["rows"][0]
     assert row["packaging"] == {"title": "Você não aguentaria", "formula": "E se você fosse X", "thumb": 'Rosto em choque · "DOR"'}
 

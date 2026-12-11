@@ -783,3 +783,30 @@ class InsightPatch(BaseModel):
     channel_id: int | None = None
     niche: str | None = Field(default=None, max_length=60)
     use_in_agents: bool | None = None
+
+
+# ---------- Radar ----------
+class RadarSearchIn(BaseModel):
+    kind: Literal["rapido", "personalizado", "atualizar"] = "rapido"
+    country: str = Field(default="BR", max_length=2)
+    language: str | None = Field(default=None, max_length=5)
+    category: str = Field(default="", max_length=30)
+    terms: list[str] = Field(default_factory=list, max_length=10)
+    links: list[str] = Field(default_factory=list, max_length=50)
+    pages: int = Field(default=1, ge=1, le=3)
+    max_channels: int = Field(default=30, ge=5, le=100)
+    min_ratio: float = Field(default=5.0, ge=1.5, le=100)
+    channel_id: int | None = None  # canal do Studio que recebe os outliers (None = todos do nicho)
+    niche: str = Field(default="", max_length=60)
+    estimate_only: bool = False
+
+
+class RadarChannelPatch(BaseModel):
+    favorite: bool | None = None
+    watch: bool | None = None
+    notes: str | None = Field(default=None, max_length=4000)
+
+
+class RadarVideoActionIn(BaseModel):
+    channel_id: int | None = None
+    niche: str = Field(default="", max_length=60)

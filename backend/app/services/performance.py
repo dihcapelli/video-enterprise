@@ -350,7 +350,13 @@ def run_daily(session: Session, yt=None, now: datetime | None = None) -> dict:
     """Roda a coleta de todos os canais e registra o dia (uma falha não tenta de novo até amanhã)."""
     now = now or utcnow()
     try:
-        out = collect(session, yt or yt_svc.client(), None, now)
+        if yt is None:
+            from .radar import (
+                call_logger,  # registra a cota gasta no medidor (radar importa este módulo)
+            )
+
+            yt = yt_svc.client(on_call=call_logger(session.get_bind(), "resultados"))
+        out = collect(session, yt, None, now)
         err = "; ".join(out["errors"])
     except DomainError as e:
         session.rollback()

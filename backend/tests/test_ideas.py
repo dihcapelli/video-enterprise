@@ -17,7 +17,7 @@ def test_outlier_from_link_with_youtube(client, monkeypatch):
     # vídeo de referência: 6000 views; uploads do canal dele (longos) com mediana 300 → 20×
     fake = FakeYT(extra=[video("refvideo000", 6000, 40, 700)])
     monkeypatch.setenv("YOUTUBE_API_KEY", "AIzaSyA1234567890abcdefghijklmnop")
-    monkeypatch.setattr(yt, "client", lambda: fake)
+    monkeypatch.setattr(yt, "client", lambda **_: fake)
     r = client.post("/api/outliers", json={"url": "https://youtu.be/refvideo000", "channel_id": ch["id"],
                                            "notes": "Thumb: rosto em choque · gatilho: consequência"})
     assert r.status_code == 201, r.text
