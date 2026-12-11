@@ -24,7 +24,8 @@ export async function render(el, _params, ctx) {
   el.innerHTML = `
     <div class="crumbs"><a href="#/room">SALA DO DIRETOR</a> › DADOS / KPIs</div>
     <div class="page-head"><h1><i class="ico" data-ico="chart" style="width:28px;height:28px"></i> DADOS & KPIs</h1>
-      <a class="btn gold" href="#foto" data-jump>📷 Foto do Dia X</a></div>
+      <div class="row"><a class="btn" href="#/results" title="Desempenho dos vídeos no YouTube">📈 Resultados</a>
+      <a class="btn gold" href="#foto" data-jump>📷 Foto do Dia X</a></div></div>
 
     <section class="grid cols-4">
       ${[["Canais ativos", `${pr.channels_active}/${pr.channels_total}`], ["Itens em produção", pr.items_active],

@@ -87,6 +87,14 @@ class StageOutputRepo(Repository[m.StageOutput]):
     model = m.StageOutput
 
 
+class VideoMetricRepo(Repository[m.VideoMetric]):
+    model = m.VideoMetric
+
+
+class ChannelPerformanceRepo(Repository[m.ChannelPerformance]):
+    model = m.ChannelPerformance
+
+
 class TaskRepo(Repository[m.Task]):
     model = m.Task
 
@@ -114,6 +122,7 @@ class SettingRepo(Repository[m.AppSetting]):
 __all__ = [
     "AgentRepo",
     "AgentRunRepo",
+    "ChannelPerformanceRepo",
     "ChannelRepo",
     "DirectorRepo",
     "FinanceRepo",
@@ -122,6 +131,8 @@ __all__ = [
     "ItemRepo",
     "MetricRepo",
     "NoteRepo",
+    "StageOutputRepo",
+    "VideoMetricRepo",
     "PipelineRepo",
     "PlatformRepo",
     "Repository",

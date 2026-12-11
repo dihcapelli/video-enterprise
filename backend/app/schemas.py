@@ -264,6 +264,7 @@ class ItemPatch(BaseModel):
     priority: Priority | None = None
     due_date: date | None = None
     published_url: str | None = Field(default=None, max_length=300)
+    published_url_short: str | None = Field(default=None, max_length=300)
     published_at: date | None = None
     format: ItemFormat | None = None
 
@@ -293,6 +294,7 @@ class ItemOut(ORM):
     created_at: datetime
     completed_at: datetime | None
     published_url: str = ""
+    published_url_short: str = ""
     published_at: date | None = None
     format: str = ""
     comments: int = 0

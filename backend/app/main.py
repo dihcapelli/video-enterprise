@@ -10,12 +10,12 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .api import agents as agents_api
-from .api import core, enterprise, llm, management, production
+from .api import core, enterprise, llm, management, production, results
 from .api import notifications as notifications_api
 from .api.deps import require_login
 from .config import FRONTEND_DIR, settings
 from .db import SessionLocal, init_db
-from .services import agents, platforms, seed
+from .services import agents, performance, platforms, seed
 from .services.errors import DomainError
 
 
@@ -36,6 +36,13 @@ async def agent_scheduler(session_factory=SessionLocal, every: float = 30.0) -> 
     log = logging.getLogger("studio.scheduler")
 
     def tick() -> None:
+        with session_factory() as session:
+            # Desempenho no YouTube: 1 coleta por dia (a primeira volta depois da meia-noite de Brasília).
+            try:
+                if performance.daily_due(session):
+                    performance.run_daily(session)
+            except Exception:
+                log.exception("Falha na coleta diária do YouTube")
         with session_factory() as session:
             due = agents.due_agents(session)
         for agent_id in due:
@@ -92,7 +99,8 @@ def create_app(auto_init: bool = True) -> FastAPI:
     # core: rotas públicas (escritório, login, lista de salas) + protegidas rota a rota.
     # Demais módulos exigem diretor logado em todas as rotas (visualização inclusive).
     app.include_router(core.router, prefix="/api")
-    for r in (production.router, management.router, agents_api.router, llm.router, notifications_api.router, enterprise.router):
+    for r in (production.router, results.router, management.router, agents_api.router, llm.router,
+              notifications_api.router, enterprise.router):
         app.include_router(r, prefix="/api", dependencies=[Depends(require_login)])
 
     if settings.serve_frontend and FRONTEND_DIR.exists():

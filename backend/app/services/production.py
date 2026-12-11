@@ -30,8 +30,9 @@ def to_out(session: Session, item: ProductionItem, cfg: dict | None = None, comm
     data = {c: getattr(item, c) for c in (
         "id", "channel_id", "platform_id", "stage_id", "title", "description", "director_id", "priority",
         "due_date", "blocked", "blocked_reason", "status", "stage_entered_at", "created_at",
-        "completed_at", "published_url", "published_at", "format")}
+        "completed_at", "published_url", "published_url_short", "published_at", "format")}
     data["published_url"] = data["published_url"] or ""
+    data["published_url_short"] = data["published_url_short"] or ""
     data["format"] = data["format"] or ""
     data["comments"] = comments if comments is not None else item_talk.comment_counts(session, [item.id]).get(item.id, 0)
     data["alerts"] = alerts_svc.item_alerts(item, stage, cfg)
@@ -71,7 +72,12 @@ def board(session: Session, channel_id: int) -> dict:
                       "sla_days": s.sla_days, "xp_reward": s.xp_reward, "agent_id": s.agent_id},
             "items": [i for i in items if (i["stage_id"] or first) == s.id],
         })
+    from . import performance as perf_svc
+
     done = list_items(session, channel_id=channel_id, status="done")[-10:]
+    badges = perf_svc.board_badges(session, channel_id)
+    for d in done:
+        d["performance"] = badges.get(d["id"])
     return {
         "channel": channels_svc.to_out(session, ch),
         "pipeline": {"id": p.id, "name": p.name, "is_default": p.is_default},
@@ -111,11 +117,12 @@ def update(session: Session, item_id: int, data: dict, fields_set: set[str]) -> 
             changes.pop(k)
     if "platform_id" in changes:
         platforms_svc.check_belongs(session, changes["platform_id"], it.channel_id)
-    if "published_url" in changes:
-        url = (changes["published_url"] or "").strip()
-        if url and not re.match(r"^https?://\S+$", url):
-            raise Invalid("Link publicado inválido: use o endereço completo (https://...)")
-        changes["published_url"] = url
+    for field in ("published_url", "published_url_short"):
+        if field in changes:
+            url = (changes[field] or "").strip()
+            if url and not re.match(r"^https?://\S+$", url):
+                raise Invalid("Link publicado inválido: use o endereço completo (https://...)")
+            changes[field] = url
     ItemRepo(session).update(it, **changes)
     session.commit()
     return to_out(session, it)

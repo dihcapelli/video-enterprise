@@ -17,7 +17,9 @@ function itemForm(ctx, it = {}, platforms = []) {
     { name: "description", label: "Notas / briefing", type: "textarea", value: it.description },
     // Depois de publicado (só na edição): link do conteúdo no ar e a data em que foi ao ar.
     ...(it.id ? [
-      { name: "published_url", label: "Link publicado", value: it.published_url, placeholder: "https://...", emptyAs: "", full: true },
+      { name: "published_url", label: it.format === "longo+short" ? "Link publicado (longo)" : "Link publicado", value: it.published_url, placeholder: "https://...", emptyAs: "", full: true },
+      ...(it.format === "longo+short" || it.published_url_short ? [
+        { name: "published_url_short", label: "Link do Short", value: it.published_url_short, placeholder: "https://youtube.com/shorts/...", emptyAs: "", full: true }] : []),
       { name: "published_at", label: "Foi ao ar em", type: "date", value: it.published_at },
     ] : []),
   ];
@@ -165,7 +167,8 @@ export async function render(el, params, ctx) {
         <section class="panel"><h2>AVISOS DE PRODUÇÃO (TODOS OS CANAIS)</h2>${alertsList(prodAlerts)}</section>
         <section class="panel"><h2>CONCLUÍDOS RECENTES</h2>
           ${b.done.length ? `<ul class="list">${b.done.slice().reverse().map((it) => `<li><span class="up pixel">✓</span>
-            <div class="grow"><div class="title">${esc(it.title)}</div><small>${it.published_at ? `No ar em ${fmtDate(it.published_at)}` : fmtDateTime(it.completed_at)}</small></div>
+            <div class="grow"><div class="title">${esc(it.title)}</div><small>${it.published_at ? `No ar em ${fmtDate(it.published_at)}` : fmtDateTime(it.completed_at)}</small>
+              ${it.performance ? ` <a class="badge ${["destaque", "viral"].includes(it.performance.band) ? "collab" : it.performance.band === "acima" ? "info" : ""}" href="#/results/${channelId}" title="Views ÷ mediana do canal (mesmo formato)">${String(it.performance.ratio.toFixed(1)).replace(".", ",")}×</a>` : ""}</div>
             ${it.published_url ? `<a class="btn sm" href="${esc(it.published_url)}" target="_blank" rel="noopener noreferrer" title="Abrir o conteúdo publicado">▶ Ver</a>` : ""}
             ${talkBtn(it)}
             ${it.can_edit === false ? "" : `<button class="btn sm ghost" data-edit="${it.id}" aria-label="Editar">✎</button>

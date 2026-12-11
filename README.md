@@ -86,7 +86,8 @@ A documentação interativa da API fica em **http://localhost:8000/api/docs**.
 | `CORS_ORIGINS` | `capacitor://localhost,http://localhost` | Origens liberadas para um frontend separado |
 | `SERVE_FRONTEND` | `1` | `0` = só a API (frontend hospedado em outro lugar) |
 | `ANTHROPIC_API_KEY` | — | Chave para os agentes de IA. Alternativa sem chave: `ant auth login` no computador que roda o Studio. Cada agente pode usar outra variável (campo "Variável da chave de API") |
-| `AGENT_SCHEDULER` | `1` | `0` = desliga a execução automática de agentes com intervalo |
+| `YOUTUBE_API_KEY` | — | Chave da YouTube Data API v3 para a página Resultados (views, likes e comentários dos vídeos publicados, comparados com a mediana do canal). Sem ela, a página explica como configurar |
+| `AGENT_SCHEDULER` | `1` | `0` = desliga a execução automática de agentes com intervalo (e a coleta diária do YouTube) |
 | `LLM_MODE`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `LLM_API_BASE_URL`, `LLM_API_MODEL`, `LLM_API_KEY`... | ver `.env.example` | Motor LLM do orquestrador (também ajustável na tela) |
 | `STUDIO_SECRET` | gerado e guardado no banco | Chave que assina os tokens de login. Defina no `.env` em produção (texto longo e aleatório) |
 | `SESSION_DAYS` | `30` | Validade do login em cada aparelho |

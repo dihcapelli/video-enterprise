@@ -199,6 +199,7 @@ async function renderDept(el, id, ctx) {
             ${canEdit ? "" : `<div>${lockBadge()} <small class="dim">Você vê tudo; só ${esc(ctx.directorName(c.director_id))}${c.collaborators.length ? " e os collabs" : ""} editam.</small></div>`}
             <small>Pipeline: <a href="#/pipelines/${eff.id}">${esc(eff.name)}</a> ${c.uses_custom_pipeline ? "(específico)" : "(padrão)"}</small>
             <div class="row"><a class="btn sm primary" href="#/production/${c.id}">Quadro</a>
+              <a class="btn sm" href="#/results/${c.id}" title="Desempenho dos vídeos no YouTube">📈 Resultados</a>
               ${canEdit ? `<button class="btn sm" data-edit>Editar</button><button class="btn sm" data-briefing title="O que os agentes da esteira sabem do canal">🤖 Briefing da IA</button>` : ""}${c.can_manage ? `<button class="btn sm danger" data-del>Excluir</button>` : ""}</div>
           </div>
         </div>

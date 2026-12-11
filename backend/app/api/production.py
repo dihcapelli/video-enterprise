@@ -11,6 +11,7 @@ from ..services import permissions as perm
 from ..services import pipelines as pipelines_svc
 from ..services import platforms as platforms_svc
 from ..services import production as production_svc
+from ..services import performance as perf_svc
 from ..services import stage_ai
 from .deps import DB, Me
 
@@ -271,13 +272,16 @@ def create_item(body: s.ItemIn, db: DB, me: Me):
 
 
 @router.patch("/items/{item_id}", response_model=s.ItemOut, tags=["produção"])
-def update_item(item_id: int, body: s.ItemPatch, db: DB, me: Me):
+def update_item(item_id: int, body: s.ItemPatch, background: BackgroundTasks, db: DB, me: Me):
     perm.require_item(db, me, item_id, body.model_dump(include=body.model_fields_set))
     before = production_svc.to_out(db, production_svc.get(db, item_id))
     out = production_svc.update(db, item_id, body.model_dump(), body.model_fields_set)
     if out["director_id"] != before["director_id"]:
         ev.item_assigned(db, out, me)
     changed = ev.changed_fields(before, out, ev.ITEM_FIELDS)
+    if any(out[k] and out[k] != before[k] for k in ("published_url", "published_url_short")):
+        # Link novo: primeira leitura do YouTube já (se houver chave).
+        background.add_task(perf_svc.collect_in_background, db.get_bind(), out["channel_id"])
     if changed:
         ev.item(db, "item_updated", out, me, "editou o item", body="Mudou: " + ", ".join(changed))
     return perm.mark_items(db, me, [out])[0]

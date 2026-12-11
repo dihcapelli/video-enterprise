@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Date,
     DateTime,
@@ -164,7 +165,8 @@ class ProductionItem(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Depois de publicado: link do conteúdo no ar e a data em que foi ao ar.
     format: Mapped[str] = mapped_column(String(20), default="")  # ""|longo|short|longo+short
-    published_url: Mapped[str] = mapped_column(String(300), default="")
+    published_url: Mapped[str] = mapped_column(String(300), default="")  # link do vídeo (ou do longo)
+    published_url_short: Mapped[str] = mapped_column(String(300), default="")  # Short de um item longo+short
     published_at: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 
@@ -219,6 +221,42 @@ class StageOutput(Base):
     approved_by: Mapped[int | None] = mapped_column(ForeignKey("directors.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class VideoMetric(Base):
+    """Foto diária de um vídeo publicado (dados públicos da YouTube Data API)."""
+
+    __tablename__ = "video_metrics"
+    __table_args__ = (UniqueConstraint("item_id", "kind", "day", name="uq_video_metric_day"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("production_items.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # longo | short (pela duração lida do YouTube)
+    youtube_id: Mapped[str] = mapped_column(String(20), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)  # dia de Brasília
+    views: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    likes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    comments: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    duration_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    collected_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class ChannelPerformance(Base):
+    """Canal do Studio no YouTube e a comparação de cada vídeo com a mediana do próprio canal."""
+
+    __tablename__ = "channel_performance"
+
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), primary_key=True)
+    youtube_channel_id: Mapped[str] = mapped_column(String(40), default="")
+    youtube_title: Mapped[str] = mapped_column(String(120), default="")
+    medians: Mapped[str] = mapped_column(Text, default="{}")  # {"longo": n|null, "short": n|null}
+    results: Mapped[str] = mapped_column(Text, default="{}")  # {youtube_id: {ratio, breakout, parcial, base, comparados}}
+    videos_read: Mapped[int] = mapped_column(Integer, default=0)
+    subscribers: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    total_views: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    error: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
 class Task(Base):

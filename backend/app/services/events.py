@@ -56,7 +56,7 @@ def item_comment(session: Session, it: dict, actor: int, comment: dict) -> None:
 
 
 ITEM_FIELDS = {"title": "título", "description": "briefing", "format": "formato", "priority": "prioridade", "due_date": "prazo",
-               "platform_id": "plataforma", "published_url": "link publicado", "published_at": "data em que foi ao ar"}
+               "platform_id": "plataforma", "published_url": "link publicado", "published_url_short": "link do Short", "published_at": "data em que foi ao ar"}
 
 
 def changed_fields(before: dict, after: dict, labels: dict[str, str]) -> list[str]:
