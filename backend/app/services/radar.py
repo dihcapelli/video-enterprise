@@ -277,9 +277,9 @@ def estimate(kind: str, category: str = "", language: str = "pt", terms: list | 
         return 1 + 2 * saved
     if kind == "rapido":
         searches = len(_terms_for(category, language)[:3])
-        return 1 + searches * 100 + 2 + 2 * max_channels
+        return 1 + searches * 101 + 2 + 2 * max_channels  # cada busca: 100 + 1 para ler a categoria dos vídeos
     searches = len(terms or []) * pages
-    return searches * 100 + len(links or []) + 2 + 2 * max_channels
+    return searches * (101 if category else 100) + len(links or []) + 2 + 2 * max_channels
 
 
 def create_search(session: Session, data: dict, me: int | None) -> dict:
@@ -421,11 +421,14 @@ def _save(s: RadarSearch, state: dict, step: str | None = None, progress: str | 
         s.progress = progress[:200]
 
 
-def _add_candidate(cands: dict, channel: str | None, title: str, desc: str = "", views=None, category=None) -> None:
+def _add_candidate(cands: dict, channel: str | None, title: str, desc: str = "", views=None, category=None,
+                   video: str | None = None) -> None:
     if not channel:
         return
-    c = cands.setdefault(channel, {"hits": 0, "views": 0, "texts": [], "categories": []})
+    c = cands.setdefault(channel, {"hits": 0, "views": 0, "texts": [], "categories": [], "videos": []})
     c["hits"] += 1
+    if video and video not in c.setdefault("videos", []) and len(c["videos"]) < 10:
+        c["videos"].append(video)
     c["views"] = max(c["views"], int(views or 0))
     if len(c["texts"]) < 5:
         c["texts"].append(f"{title} {desc}"[:400])
@@ -458,7 +461,7 @@ def step_buscar(session: Session, s: RadarSearch, yt) -> None:
         if job == "popular":
             for x in yt.popular(s.country, cat.get("yt_categoria")):
                 v = _vm(x)
-                _add_candidate(cands, v["channel"], v["title"], v["description"], v["views"], v["category"])
+                _add_candidate(cands, v["channel"], v["title"], v["description"], v["views"], v["category"], v["id"])
         elif job == "search":
             if page and not tokens.get(arg):
                 done.append(key)
@@ -467,7 +470,8 @@ def step_buscar(session: Session, s: RadarSearch, yt) -> None:
             tokens[arg] = r.get("nextPageToken")
             for it in r.get("items", []):
                 sn = it.get("snippet", {})
-                _add_candidate(cands, sn.get("channelId"), sn.get("title", ""), sn.get("description", ""))
+                vid_id = it.get("id", {}).get("videoId") if isinstance(it.get("id"), dict) else None
+                _add_candidate(cands, sn.get("channelId"), sn.get("title", ""), sn.get("description", ""), video=vid_id)
         else:
             vid, cid, handle = yt_svc.video_id(arg), yt_svc.channel_id_of(arg), None
             if not vid and not cid:
@@ -475,7 +479,7 @@ def step_buscar(session: Session, s: RadarSearch, yt) -> None:
             if vid:
                 for x in yt.videos([vid]):
                     v = _vm(x)
-                    _add_candidate(cands, v["channel"], v["title"], v["description"], v["views"], v["category"])
+                    _add_candidate(cands, v["channel"], v["title"], v["description"], v["views"], v["category"], v["id"])
             elif cid:
                 cands.setdefault(cid, {"hits": 5, "views": 0, "texts": [], "categories": [], "saved": True})
             elif handle:
@@ -518,10 +522,20 @@ def step_ler_canais(session: Session, s: RadarSearch, yt) -> None:
     """Lê os canais achados, fica só com os do idioma escolhido e escolhe os mais promissores."""
     cands = _state(s).get("cands", {})
     fresh_limit = utcnow() - timedelta(hours=FRESH_HOURS)
+    compat = set(TERMS["compativeis"].get(s.category, [])) if s.category else set()
+    if compat:
+        # A busca não traz a categoria do vídeo: lê os vídeos achados (1 unidade a cada 50).
+        need = [v for c in cands.values() if not c.get("saved") and not c.get("categories") for v in c.get("videos", [])]
+        cat_of = {x["id"]: x.get("snippet", {}).get("categoryId") for x in (yt.videos(need) if need else [])}
+        for c in cands.values():
+            c["categories"] = list(dict.fromkeys([*c.get("categories", []), *(cat_of.get(v) for v in c.get("videos", []) if cat_of.get(v))]))
     infos = yt.channels(list(cands)) if cands else []
-    ranked, reuse = [], []
+    ranked, reuse, off_topic = [], [], 0
     for c in infos:
         info = cands.get(c["id"], {})
+        if compat and not info.get("saved") and not (set(info.get("categories", [])) & compat):
+            off_topic += 1  # nenhum vídeo achado numa categoria do YouTube compatível com o tema
+            continue
         sn = c.get("snippet", {})
         lang_decl = (sn.get("defaultLanguage") or "")[:2].lower()
         detected = [detect_language(t) for t in info.get("texts", [])]
@@ -530,7 +544,8 @@ def step_ler_canais(session: Session, s: RadarSearch, yt) -> None:
         if not lang_ok:
             continue
         existing = RadarChannelRepo(session).first(RadarChannel.youtube_id == c["id"])
-        if existing and existing.analyzed_at and existing.analyzed_at > fresh_limit and s.kind != "atualizar":
+        has_cats = json.loads(existing.metrics or "{}").get("video_categories") if existing else False
+        if existing and existing.analyzed_at and existing.analyzed_at > fresh_limit and has_cats and s.kind != "atualizar":
             reuse.append(existing.id)  # lido há menos de 24 h: não relê, mas entra nos outliers
             continue
         promise = info.get("hits", 0) * 10 + math.log10(max(info.get("views", 0), 1)) + math.log10(
@@ -544,7 +559,8 @@ def step_ler_canais(session: Session, s: RadarSearch, yt) -> None:
         rc.category = s.category or rc.category
         chosen.append(rc.id)
     _save(s, {"chosen": chosen, "reuse": reuse, "pos": 0}, "uploads",
-          f"{len(chosen)} canais para analisar ({len(infos) - len(ranked) - len(reuse)} fora do idioma, {len(reuse)} já lidos hoje)")
+          f"{len(chosen)} canais para analisar ({off_topic} fora do tema, "
+          f"{len(infos) - len(ranked) - len(reuse) - off_topic} fora do idioma, {len(reuse)} já lidos hoje)")
 
 
 def analyze_one(session: Session, rc: RadarChannel, yt, now: datetime | None = None) -> None:
@@ -562,10 +578,12 @@ def analyze_one(session: Session, rc: RadarChannel, yt, now: datetime | None = N
         rv.views, rv.likes, rv.comments, rv.duration_s = v["views"], v["likes"], v["comments"], v["duration_s"]
         rv.kind = "short" if perf.is_short(v["duration_s"]) else "longo"
         rv.thumb_url = (v["thumb"] or "")[:300]
+        rv.category = (v["category"] or "")[:5]
         rv.ratio, rv.breakout, rv.partial = r.get("ratio"), r.get("breakout"), bool(r.get("parcial"))
         rv.base, rv.compared, rv.updated_at = r.get("base"), r.get("comparados", 0), now
     rc.scores = json.dumps(res["notes"], ensure_ascii=False)
-    rc.metrics = json.dumps({**res["metrics"], "band": res["band"], "score_how": res["score_how"]}, ensure_ascii=False)
+    rc.metrics = json.dumps({**res["metrics"], "band": res["band"], "score_how": res["score_how"], "video_categories": True},
+                            ensure_ascii=False)
     rc.score, rc.incomplete, rc.analyzed_at = res["score"], res["incomplete"], now
     session.flush()
 
@@ -614,6 +632,9 @@ def step_outliers(session: Session, s: RadarSearch, yt) -> None:
     rows = RadarVideoRepo(session).list(RadarVideo.channel_id.in_(ids) if ids else RadarVideo.id < 0,
                                         RadarVideo.ratio >= s.min_ratio, RadarVideo.partial.is_(False),
                                         RadarVideo.compared >= 3, order_by=[RadarVideo.ratio.desc()])
+    compat = set(TERMS["compativeis"].get(s.category, [])) if s.category else set()
+    if compat:
+        rows = [v for v in rows if v.category in compat]  # canal de História também posta Shorts de outros assuntos
     market = f"{TERMS['paises'].get(s.country, s.country)} · {TERMS['idiomas'].get(s.language, s.language)}"
     cat = TERMS["categorias"].get(s.category, {}).get("nome", "")
     added = 0

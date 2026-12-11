@@ -363,6 +363,7 @@ class RadarVideo(Base):
     duration_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kind: Mapped[str] = mapped_column(String(10), default="longo")
     thumb_url: Mapped[str] = mapped_column(String(300), default="")
+    category: Mapped[str] = mapped_column(String(5), default="")  # videoCategoryId do YouTube
     ratio: Mapped[float | None] = mapped_column(Float, nullable=True, index=True)
     breakout: Mapped[int | None] = mapped_column(Integer, nullable=True)
     partial: Mapped[bool] = mapped_column(Boolean, default=False)

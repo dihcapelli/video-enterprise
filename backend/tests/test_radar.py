@@ -10,26 +10,32 @@ from test_auth_permissions import as_, setup_two
 NOW = utcnow()
 PT = "UCpt00000000000000000000"
 EN = "UCen00000000000000000000"
+GM = "UCgm00000000000000000000"
 
 
-def vid(vid_id, views, days, seconds=600, channel=PT, title="A história que ninguém conta sobre o mundo"):
+def vid(vid_id, views, days, seconds=600, channel=PT, title="A história que ninguém conta sobre o mundo", category="27"):
     m, s = divmod(seconds, 60)
     return {"id": vid_id, "snippet": {"publishedAt": (NOW - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                                      "channelId": channel, "title": title, "description": "", "categoryId": "27",
+                                      "channelId": channel, "title": title, "description": "", "categoryId": category,
                                       "thumbnails": {"high": {"url": f"https://i.ytimg.com/{vid_id}.jpg"}}},
             "statistics": {"viewCount": str(views), "likeCount": "5", "commentCount": "1"},
             "contentDetails": {"duration": f"PT{m}M{s}S"}}
 
 
 class FakeRadarYT:
-    """YouTube falso: canal PT (12 longos, um deles com 20× a mediana) e canal EN (fora do idioma)."""
+    """YouTube falso: canal PT de História (12 longos, um com 20× a mediana, e um Short de games que estourou),
+    canal EN (fora do idioma) e canal GM de games em português (fora do tema)."""
 
     def __init__(self):
         self.units, self.calls, self.budget, self.on_call = 0, [], None, None
         views = [100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 3000]
         self.db = {f"pt{i:09d}": vid(f"pt{i:09d}", v, 10 + i * 5) for i, v in enumerate(views)}
+        self.db["pt000000012"] = vid("pt000000012", 9000, 15, seconds=40, category="20",
+                                     title="O jogo que você precisa jogar agora")
         self.db |= {f"en{i:09d}": vid(f"en{i:09d}", 500, 20 + i, channel=EN, title="The history of the world explained for you")
                     for i in range(10)}
+        self.db |= {f"gm{i:09d}": vid(f"gm{i:09d}", 100 if i else 9000, 20 + i, channel=GM, category="20",
+                                      title="o jogo que você precisa jogar agora no mundo") for i in range(10)}
 
     def _spend(self, endpoint, cost):
         if self.budget:
@@ -49,8 +55,9 @@ class FakeRadarYT:
 
     def search(self, q, region=None, language=None, category=None, page_token=None):
         self._spend("search", 100)
-        items = [{"snippet": {"channelId": PT, "title": "A história que ninguém conta", "description": "você sabia"}},
-                 {"snippet": {"channelId": EN, "title": "The untold history of the world", "description": "what you"}}]
+        items = [{"id": {"videoId": "pt000000000"}, "snippet": {"channelId": PT, "title": "A história que ninguém conta", "description": "você sabia"}},
+                 {"id": {"videoId": "en000000000"}, "snippet": {"channelId": EN, "title": "The untold history of the world", "description": "what you"}},
+                 {"id": {"videoId": "gm000000000"}, "snippet": {"channelId": GM, "title": "A história do jogo que você precisa jogar", "description": "isso é muito bom"}}]
         return {"items": items, "nextPageToken": "p2" if not page_token else None}
 
     def channels(self, ids=None, handle=None):
@@ -59,6 +66,9 @@ class FakeRadarYT:
                                             "publishedAt": (NOW - timedelta(days=300)).strftime("%Y-%m-%dT%H:%M:%SZ")},
                       "statistics": {"subscriberCount": "5000", "viewCount": "900000", "videoCount": "12"},
                       "contentDetails": {"relatedPlaylists": {"uploads": "UUpt"}}},
+                 GM: {"id": GM, "snippet": {"title": "Canal de games", "country": "BR"},
+                      "statistics": {"subscriberCount": "100", "viewCount": "10000", "videoCount": "10"},
+                      "contentDetails": {"relatedPlaylists": {"uploads": "UUgm"}}},
                  EN: {"id": EN, "snippet": {"title": "EN channel", "defaultLanguage": "en"},
                       "statistics": {"subscriberCount": "1", "viewCount": "10", "videoCount": "10"},
                       "contentDetails": {"relatedPlaylists": {"uploads": "UUen"}}}}
@@ -68,7 +78,7 @@ class FakeRadarYT:
 
     def uploads(self, playlist, limit=50):
         self._spend("playlistItems", 1)
-        return [k for k in self.db if k.startswith("pt" if playlist == "UUpt" else "en")][:limit]
+        return [k for k in self.db if k.startswith(playlist[2:])][:limit]
 
 
 @pytest.fixture()
@@ -111,7 +121,7 @@ def test_language_detection():
 def test_quick_search_finds_channels_and_creates_outliers(client, fake):
     ch = client.post("/api/channels", json={"name": "Hist", "niche": "história"}).json()
     est = client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "estimate_only": True}).json()
-    assert est["units"] == 363 and est["quota"]["cap"] == 10000
+    assert est["units"] == 366 and est["quota"]["cap"] == 10000
     r = client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "channel_id": ch["id"],
                                                  "min_ratio": 5})
     assert r.status_code == 201, r.text
@@ -122,13 +132,14 @@ def test_quick_search_finds_channels_and_creates_outliers(client, fake):
     assert sr["units_spent"] == fake.units and s["quota"]["radar_today"] == fake.units
     assert fake.calls.count("search") == 3  # os 3 termos de História em português
 
-    # canal EN ficou de fora (idioma); o PT tem notas
+    # canal EN ficou de fora (idioma) e o de games (tema); o PT tem notas
     chans = client.get("/api/radar/channels").json()
     assert [c["title"] for c in chans["items"]] == ["Canal PT"]
     det = client.get(f"/api/radar/channels/{chans['items'][0]['id']}").json()
-    assert det["scores"]["desempenho"]["valor"] is not None and len(det["videos"]) == 12
-    top = max(det["videos"], key=lambda v: v["ratio"] or 0)
-    assert top["youtube_id"] == "pt000000011" and top["ratio"] >= 5 and top["is_outlier"]
+    assert det["scores"]["desempenho"]["valor"] is not None and len(det["videos"]) == 13
+    by = {v["youtube_id"]: v for v in det["videos"]}
+    assert by["pt000000011"]["ratio"] >= 5 and by["pt000000011"]["is_outlier"]
+    assert by["pt000000012"]["ratio"] >= 5 and not by["pt000000012"]["is_outlier"]  # Short de games: fora do tema
 
     # o vídeo virou outlier do canal do Studio, com origem "radar", e vai para a Sala de Pesquisa
     outs = client.get("/api/outliers").json()
@@ -144,6 +155,19 @@ def test_quick_search_finds_channels_and_creates_outliers(client, fake):
     assert fake.calls.count("playlistItems") == before
     assert len(client.get("/api/outliers").json()) == 1
     assert client.get("/api/radar/searches").json()["items"][0]["outliers_added"] == 0
+
+    # canal lido antes do filtro de tema (vídeos sem categoria) é relido, não reaproveitado
+    from app.db import get_session
+    from app.models import RadarChannel
+
+    db = next(client.app.dependency_overrides[get_session]())
+    rc = db.query(RadarChannel).filter_by(youtube_id=PT).one()
+    rc.metrics = "{}"
+    db.commit()
+    db.close()
+    before = fake.calls.count("playlistItems")
+    client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "channel_id": ch["id"]})
+    assert fake.calls.count("playlistItems") == before + 1
 
 
 def test_quota_cap_pauses_and_resumes_without_repeating(client, fake, monkeypatch):
@@ -172,7 +196,7 @@ def test_custom_search_links_and_handles(client, fake):
     assert r.status_code == 201, r.text
     s = client.get("/api/radar/searches").json()["items"][0]
     assert s["status"] == "concluida" and s["channels_analyzed"] == 1 and fake.calls.count("search") == 0
-    assert s["outliers_added"] == 1  # o vídeo de ~19× passa do corte de 10×
+    assert s["outliers_added"] == 2  # sem categoria (Personalizado): os dois vídeos acima de 10× entram
     assert client.post("/api/radar/searches", json={"kind": "personalizado"}).status_code == 422
     assert client.post("/api/radar/searches", json={"kind": "rapido"}).status_code == 422  # sem categoria
     assert client.post("/api/radar/searches", json={"kind": "atualizar"}).status_code == 422  # nada salvo
