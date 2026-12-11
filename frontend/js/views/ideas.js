@@ -122,7 +122,7 @@ export async function render(el, params, ctx) {
     const html = { ideas: ideaHtml, outliers: outlierHtml, insights: insightHtml }[tab];
     el.innerHTML = `
       <div class="crumbs"><a href="#/room">SALA DO DIRETOR</a> › IDEIAS & RADAR</div>
-      <div class="page-head"><h1><i class="ico" data-ico="bulb" style="width:28px;height:28px"></i> IDEIAS & RADAR</h1>
+      <div class="page-head"><h1><i class="ico" data-ico="lupa" style="width:28px;height:28px"></i> IDEIAS & RADAR</h1>
         <div class="row"><button class="btn primary" data-new>${{ ideas: "+ Nova ideia", outliers: "+ Outlier", insights: "+ Insight" }[tab]}</button></div></div>
       <nav class="channel-tabs" aria-label="Seções">${Object.entries(TABS).map(([k, l]) => `<a class="btn sm ${k === tab ? "active" : ""}" href="#/ideas/${k}">${l}</a>`).join("")}</nav>
       <p class="dim">${{
