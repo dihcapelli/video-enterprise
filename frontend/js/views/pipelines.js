@@ -88,7 +88,7 @@ async function renderDetail(el, id, ctx) {
             <button class="btn sm" data-down="${i}" ${i === p.stages.length - 1 ? "disabled" : ""} aria-label="Descer">▼</button>
             <button class="btn sm danger" data-rm="${s.id}" aria-label="Remover">✕</button>
           </div></div>`).join("")}
-        <form class="row" id="add" style="margin-top:12px" onsubmit="return false">
+        <form class="row" id="add" style="margin-top:12px" data-nosubmit>
           <input name="name" placeholder="Nova etapa (ex.: Legendas)" style="flex:2;min-width:160px">
           <input name="sla_days" type="number" min="0" value="2" style="width:90px" aria-label="SLA">
           <input name="xp_reward" type="number" min="0" value="10" style="width:90px" aria-label="XP">

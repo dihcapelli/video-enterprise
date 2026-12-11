@@ -646,8 +646,10 @@ def _run_webhook(session, a, cfg, ctx) -> str:
         body = raw.encode("utf-8")
     headers.setdefault("User-Agent", "Studio16-Agent/1.0")
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
+    from .netguard import safe_urlopen
+
     try:
-        with urllib.request.urlopen(req, timeout=float(cfg.get("timeout") or 30)) as resp:
+        with safe_urlopen(req, timeout=float(cfg.get("timeout") or 30)) as resp:
             text = resp.read(MAX_OUTPUT).decode("utf-8", "replace")
             return f"HTTP {resp.status}\n{text}"
     except urllib.error.HTTPError as e:

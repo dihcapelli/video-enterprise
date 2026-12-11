@@ -105,9 +105,9 @@ def test_chat_test_and_errors(client, fake):
 
 
 def test_fallback_to_api(client, fake, monkeypatch):
-    monkeypatch.setenv("MEU_TOKEN", "tok-123")
+    monkeypatch.setenv("LLM_MEU_TOKEN", "tok-123")
     client.put("/api/llm/config", json={"local_base_url": OFFLINE, "api_base_url": fake.url, "api_model": "gpt-x",
-                                        "api_key_env": "MEU_TOKEN", "fallback": True})
+                                        "api_key_env": "LLM_MEU_TOKEN", "fallback": True})
     fake.replies = ["conexão OK"]
     r = client.post("/api/llm/test", json={}).json()
     assert r["fallback_used"] is True and r["mode"] == "api" and r["model"] == "gpt-x"
@@ -213,3 +213,22 @@ def test_tools_registry():
         worker_tools.REGISTRY.run("consultar_studio", {"assunto": "senhas"}, ctx)
     rep = worker_tools.REGISTRY.run("gerar_relatorio", {"titulo": "T", "secoes": [{"titulo": "A", "conteudo": ["x", "y"]}]}, ctx)
     assert rep.startswith("# T") and "- x\n- y" in rep
+
+
+def test_llm_key_cannot_point_to_other_server_secrets(client, fake, monkeypatch):
+    """Auditoria B-03: a chave do motor LLM só pode vir de variáveis LLM_* (ou liberadas no .env)."""
+    monkeypatch.setenv("DATABASE_URL_FALSO", "postgresql://user:senha-do-banco@host/db")
+    r = client.put("/api/llm/config", json={"mode": "api", "api_base_url": fake.url, "api_model": "x", "api_key_env": "DATABASE_URL_FALSO"})
+    assert r.status_code == 422 and "LLM_" in r.json()["detail"]
+    for name in ("DATABASE_URL", "STUDIO_SECRET", "VAPID_PRIVATE_KEY", "YOUTUBE_API_KEY", "ANTHROPIC_API_KEY"):
+        assert client.put("/api/llm/config", json={"api_key_env": name}).status_code == 422, name
+    # liberada explicitamente pelo administrador no .env
+    monkeypatch.setenv("LLM_ENV_ALLOW", "DATABASE_URL_FALSO")
+    assert client.put("/api/llm/config", json={"api_key_env": "DATABASE_URL_FALSO"}).status_code == 200
+    monkeypatch.delenv("LLM_ENV_ALLOW")
+    # ajuste antigo já salvo com variável proibida: o teste de conexão não envia o valor
+    fake.replies = ["ok"]
+    r = client.post("/api/llm/test", json={"mode": "api"})
+    assert r.status_code == 422 and "não pode ser usada" in r.json()["detail"]
+    assert all("senha-do-banco" not in (h.get("Authorization") or "") for h in fake.headers)
+    assert client.get("/api/llm/config").json()["api_key_set"] is False

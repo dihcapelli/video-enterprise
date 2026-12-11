@@ -5,7 +5,7 @@ O foco é produtividade e gestão. A única coisa "de jogo" é **XP e Level**: c
 tarefas e etapas de produção dá XP, e o level mostra o volume de entregas.
 
 - **Escritório** como tela inicial: vista de cima com as salas dos diretores (trancadas por senha), o **Correio & Mural** (uma caixa de correio por diretor com os avisos não lidos e o mural com seus últimos avisos) e os times trabalhando no salão.
-- **Correio / Quadro de avisos** (`#/mail`, ícone de carta no topo com contador): atualizações dos times sob sua responsabilidade ou em collab, o que foi atribuído a você e avisos gerais. Filtros por categoria, marcar como lido, limpar lidos. A aba **Tipos de aviso** lista os 32 gatilhos (o que dispara, quem recebe) e deixa ligar/desligar cada um: base para parametrizar os triggers.
+- **Correio / Quadro de avisos** (`#/mail`, ícone de carta no topo com contador): atualizações dos times sob sua responsabilidade ou em collab, o que foi atribuído a você e avisos gerais. Filtros por categoria, marcar como lido, limpar lidos. A aba **Tipos de aviso** lista os 34 gatilhos (o que dispara, quem recebe) e deixa ligar/desligar cada um: base para parametrizar os triggers.
 - **Diretores sem limite (botão "Contratar diretor")**, cada um com **personagem customizável** (corpo, pele, cabelo e cor, olhos e cor, boca, barba, roupa superior/inferior e cores, calçado, acessório) e **Sala do Diretor**.
 - **Enterprise (CRM comercial)**: ícone ao lado de Escritório/Sair abre um ambiente à parte com empresas Target, contatos e organograma do cliente.
 - **Permissões**: todos veem tudo; só o diretor responsável pelo time (ou quem ele atribuiu a um item/tarefa) edita.
@@ -99,6 +99,10 @@ A documentação interativa da API fica em **http://localhost:8000/api/docs**.
 | `STUDIO_SECRET` | gerado e guardado no banco | Chave que assina os tokens de login. Defina no `.env` em produção (texto longo e aleatório) |
 | `SESSION_DAYS` | `30` | Validade do login em cada aparelho |
 | `ALLOW_SCRIPT_AGENTS` | `0` | `1` = permite agentes do tipo Script (só arquivos da pasta `agents/scripts`) |
+| `WEBHOOK_ALLOW_PRIVATE` | `0` | `1` = deixa agentes Webhook chamarem `localhost` e a rede interna (ex.: n8n ou Ollama no mesmo computador). Desligado, só endereços públicos; `169.254.x` (metadados da nuvem) fica sempre bloqueado. Deixe `0` no Render |
+| `LLM_ENV_ALLOW` | — | O campo "variável da chave" do Motor LLM só aceita nomes com prefixo `LLM_` (ou o `LLM_API_KEY_ENV`). Outros nomes, só se listados aqui, separados por vírgula |
+
+**Login:** 5 senhas erradas seguidas para o mesmo diretor trancam o login dele por 15 minutos (resposta 429). Cabeçalhos de segurança (CSP, `X-Frame-Options`, `nosniff`, HSTS atrás de HTTPS) são enviados em todas as respostas, exceto na documentação `/docs`.
 
 ### TI & IA (agentes)
 Menu **TI & IA** → **+ Novo agente** → escolha um modelo pronto (gerador de pautas, roteirista, analista, relatório de KPIs, resumo de avisos, backup, webhook, script, checklist) e ajuste.

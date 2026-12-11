@@ -82,7 +82,8 @@ async function route() {
   const hash = location.hash.replace(/^#\/?/, "");
   const [name = "", ...params] = hash.split("/").filter(Boolean);
   let view = name === "select" ? "office" : name || (session.token && ctx.me ? "room" : "office");
-  if (!VIEWS[view]) view = "room";
+  const unknown = !VIEWS[view];
+  if (unknown) view = "room";
   // Ver os detalhes exige estar logado; sem sessão, tudo leva ao escritório (que é público).
   if (view !== "office" && !(session.token && ctx.me)) view = "office";
 
@@ -105,14 +106,22 @@ async function route() {
   const el = old.cloneNode(false);
   old.replaceWith(el);
   el.innerHTML = `<p class="empty pixel">Carregando...</p>`;
+  if (unknown && session.token && ctx.me) {
+    el.innerHTML = `<div class="panel"><h2>Página não encontrada</h2><p>O endereço <code>${esc(location.hash)}</code> não existe no Studio.</p>
+      <p><a class="btn primary" href="#/room">Ir para a Sala do Diretor</a></p></div>`;
+    el.focus({ preventScroll: true });
+    return;
+  }
   try {
     const mod = await VIEWS[view]();
     await mod.render(el, params, ctx);
     hydrateIcons(el);
   } catch (e) {
     console.error(e);
+    // Só sugere o servidor quando a falha foi de rede (sem resposta); erro da API já traz a explicação.
+    const offline = e instanceof TypeError || !e.status;
     el.innerHTML = `<div class="panel"><h2>Ops!</h2><p>${esc(e.message)}</p>
-      <p class="dim">Verifique se o servidor está rodando (python run.py).</p></div>`;
+      ${offline ? `<p class="dim">Verifique sua conexão e se o servidor está no ar.</p>` : `<p><a class="btn" href="#/room">Voltar para a Sala</a></p>`}</div>`;
   }
   el.focus({ preventScroll: true });
   window.scrollTo(0, 0);
@@ -133,6 +142,8 @@ async function boot() {
     }
   } catch (e) { toastErr(e); }
   window.addEventListener("hashchange", route);
+  // Formulários da SPA nunca recarregam a página no Enter (sem handler inline, para a CSP).
+  document.addEventListener("submit", (e) => { if (e.target.matches("form[data-nosubmit]")) e.preventDefault(); }, true);
   window.addEventListener("studio:logout", () => { toast("Sessão expirada. Entre de novo na sua sala.", "err"); ctx.go("#/office"); });
   $("#hud").addEventListener("click", (e) => { if (e.target.closest("[data-logout]")) ctx.logout("Sala trancada. Até logo!"); });
   window.addEventListener("studio:mail", refreshMail);

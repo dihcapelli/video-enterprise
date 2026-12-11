@@ -25,7 +25,7 @@ export async function render(el, _p, ctx) {
       <section class="panel"><h2>CURVA DE LEVEL</h2><div class="table-wrap" id="curve"></div></section>
       <section class="panel"><h2>MINHA SENHA</h2>
         <p class="dim" style="font-size:18px">A senha tranca a sua sala. Ao trocar, as sessões abertas em outros aparelhos saem.</p>
-        <form id="pwd" class="form-grid" onsubmit="return false">
+        <form id="pwd" class="form-grid" data-nosubmit>
           <div class="field"><label for="pw-cur">Senha atual</label><input id="pw-cur" name="current" type="password" autocomplete="current-password"></div>
           <div class="field"><label for="pw-new">Nova senha (mín. 4)</label><input id="pw-new" name="new" type="password" autocomplete="new-password"></div>
           <div class="field"><label for="pw-conf">Repita a nova</label><input id="pw-conf" name="confirm" type="password" autocomplete="new-password"></div>

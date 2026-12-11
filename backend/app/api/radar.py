@@ -1,7 +1,7 @@
 """Rotas: Radar de Nichos (pesquisas, canais analisados, vídeos → outlier/ideia)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Response
 
 from .. import schemas as s
 from ..services import permissions as perm
@@ -29,12 +29,13 @@ def searches(db: DB):
 
 
 @router.post("/searches", status_code=201)
-def create_search(body: s.RadarSearchIn, background: BackgroundTasks, db: DB, me: Me):
+def create_search(body: s.RadarSearchIn, background: BackgroundTasks, db: DB, me: Me, response: Response):
     """Cria a pesquisa e começa a rodar em segundo plano. estimate_only=true só devolve a cota estimada."""
     data = body.model_dump()
     if body.channel_id:
         perm.require_channel(db, me, body.channel_id)
     if body.estimate_only:
+        response.status_code = 200  # só estima: não cria nada
         saved = radar_svc.RadarChannelRepo(db).count(radar_svc.or_(radar_svc.RadarChannel.favorite.is_(True),
                                                                      radar_svc.RadarChannel.watch.is_(True)))
         lang = body.language or radar_svc.TERMS["idioma_do_pais"].get(body.country.upper(), "pt")

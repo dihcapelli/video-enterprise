@@ -24,3 +24,7 @@ class Unauthorized(DomainError):
 
 class Forbidden(DomainError):
     status = 403
+
+
+class TooManyAttempts(DomainError):
+    status = 429

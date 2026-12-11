@@ -32,7 +32,7 @@ from ..repositories import (
 )
 from . import notifications as notif
 from . import youtube as yt_svc
-from .errors import DomainError, Invalid
+from .errors import DomainError, Invalid, NotFound
 
 TZ = ZoneInfo("America/Sao_Paulo")
 SHORT_MAX_S = 180
@@ -387,7 +387,7 @@ def _embalagem(session: Session, item_id: int) -> dict:
 def results(session: Session, channel_id: int) -> dict:
     ch = ChannelRepo(session).get(channel_id)
     if not ch:
-        raise Invalid("Canal/perfil inválido")
+        raise NotFound("Canal/perfil não encontrado")
     cp = ChannelPerformanceRepo(session).get(channel_id)
     res = json.loads(cp.results or "{}") if cp else {}
     items = {it.id: it for it, _ in tracked(session, channel_id)}

@@ -67,7 +67,7 @@ export async function render(el, params, ctx) {
     <div class="page-head"><h1>CANAIS · TIMES</h1><button class="btn primary" data-new>+ Novo canal / time</button></div>
     <p class="dim">Cada canal é um <b>departamento completo</b> operando em várias plataformas. Abra um time para ver tudo num só bloco.</p>
     <section class="panel" style="margin-bottom:16px">
-      <form class="filters" id="filters" onsubmit="return false">
+      <form class="filters" id="filters" data-nosubmit>
         <div class="field"><label>Busca</label><input name="q" value="${esc(filters.q || "")}" placeholder="nome ou nicho"></div>
         ${sel("platform", ["Plataforma", "Todas"], facets.platforms.map((p) => [p, LABELS.platform[p] || p]))}
         ${sel("niche", ["Nicho", "Todos"], facets.niches.map((n) => [n, n]))}

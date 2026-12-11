@@ -41,7 +41,7 @@ function companyFields(ctx, c = {}, segments = []) {
     { name: "segment", label: "Segmento", value: c.segment, list: segments, emptyAs: "", placeholder: "indústria, varejo, saúde…" },
     { name: "size", label: "Porte", type: "select", value: c.size ?? "", emptyAs: "", options: Object.entries(SIZE) },
     { name: "city", label: "Cidade", value: c.city, emptyAs: "" },
-    { name: "state", label: "UF", value: c.state, emptyAs: "", placeholder: "SP" },
+    { name: "state", label: "UF", value: c.state, emptyAs: "", placeholder: "SP", maxlength: 2, pattern: "[A-Za-z]{2}", patternHint: "Sigla do estado com 2 letras (ex.: SP)" },
     { name: "website", label: "Site", value: c.website, emptyAs: "" },
     { name: "source", label: "Origem do contato", value: c.source, emptyAs: "", placeholder: "indicação, evento, LinkedIn…" },
     { name: "director_id", label: "Responsável comercial", type: "select", numeric: true,

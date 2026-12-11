@@ -81,7 +81,7 @@ def test_manual_and_output_task(client):
     assert tasks[0]["title"].startswith("[Checklist publicação]") and tasks[0]["platform_id"] == t["platforms"][0]["id"]
 
 
-def test_webhook_runner_and_errors(client):
+def test_webhook_runner_and_errors(client, monkeypatch):
     got = {}
 
     class H(BaseHTTPRequestHandler):
@@ -105,6 +105,11 @@ def test_webhook_runner_and_errors(client):
         "name": "Hook", "runner": "webhook", "channel_id": t["id"],
         "config": {"url": f"http://127.0.0.1:{srv.server_port}/x", "headers": {"X-Token": "${WEBHOOK_TEST_TOKEN}"},
                    "body_template": '{"canal": "{{canal}}", "texto": "{{input}}"}'}}).json()
+    # endereço interno é bloqueado por padrão (SSRF); numa instalação local libera com WEBHOOK_ALLOW_PRIVATE=1
+    monkeypatch.delenv("WEBHOOK_ALLOW_PRIVATE", raising=False)
+    run = client.post(f"/api/agents/{a['id']}/run", json={"input": 'diga "oi"'}).json()
+    assert run["status"] == "error" and "WEBHOOK_ALLOW_PRIVATE" in run["error"] and "body" not in got
+    monkeypatch.setenv("WEBHOOK_ALLOW_PRIVATE", "1")
     run = client.post(f"/api/agents/{a['id']}/run", json={"input": 'diga "oi"'}).json()
     srv.shutdown()
     assert run["status"] == "success", run

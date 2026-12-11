@@ -1,8 +1,8 @@
 // Service worker: cache do "shell" para abrir rápido e funcionar como app instalável.
 // A API (/api) é sempre rede: os dados vivem no servidor.
-const CACHE = "studio16-v12";
+const CACHE = "studio16-v14";
 const SHELL = [
-  "./", "./index.html", "./css/app.css?v=9", "./manifest.webmanifest", "./icons/icon.svg",
+  "./", "./index.html", "./css/app.css?v=11", "./manifest.webmanifest", "./icons/icon.svg",
   "./js/app.js", "./js/api.js", "./js/ui.js", "./js/sprites.js", "./js/avatar.js", "./js/pixelchart.js",
   "./js/views/office.js", "./js/views/room.js", "./js/views/production.js",
   "./js/views/channels.js", "./js/views/pipelines.js", "./js/views/module.js",

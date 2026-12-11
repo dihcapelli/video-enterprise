@@ -20,6 +20,11 @@ from .services import agents, performance, platforms, seed
 from .services import radar as radar_svc
 from .services.errors import DomainError
 
+# Só scripts do próprio Studio; estilos inline (tema) e fontes do Google; imagens externas (thumbs do YouTube);
+# conexões externas liberadas para a API configurável em Ajustes → Conexão; nada de ser embutido em outro site.
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+       "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https: http:; "
+       "worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 
 def bootstrap(session_factory=SessionLocal, demo: bool | None = None) -> None:
     with session_factory() as session:
@@ -97,6 +102,22 @@ def create_app(auto_init: bool = True) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def _security_headers(request: Request, call_next):
+        """Cabeçalhos de segurança (auditoria de 11/12/2026, B-06). A CSP vale para o app, não para /api/docs."""
+        resp = await call_next(request)
+        h = resp.headers
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("Referrer-Policy", "same-origin")
+        h.setdefault("X-Frame-Options", "DENY")
+        h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if request.headers.get("x-forwarded-proto", request.url.scheme) == "https":
+            h.setdefault("Strict-Transport-Security", "max-age=15552000")
+        path = request.url.path
+        if not path.startswith(("/api/docs", "/api/redoc", "/docs", "/redoc")):
+            h.setdefault("Content-Security-Policy", CSP)
+        return resp
 
     @app.exception_handler(DomainError)
     async def _domain_error(_: Request, exc: DomainError):

@@ -36,7 +36,7 @@ export async function render(el, params, ctx) {
     <div class="grid" style="grid-template-columns:minmax(0,2fr) minmax(280px,1fr);align-items:start" id="ai-layout">
       <div>
         <section class="panel" style="margin-bottom:16px">
-          <form class="filters" id="filters" onsubmit="return false" style="margin:0">
+          <form class="filters" id="filters" data-nosubmit style="margin:0">
             <div class="field"><label>Busca</label><input name="q" value="${esc(filters.q || "")}" placeholder="nome, descrição, tag"></div>
             ${opt("kind", "Tipo", "Todos", Object.entries(LABELS.agentKind))}
             ${opt("status", "Status", "Todos", Object.entries(LABELS.agentStatus))}
@@ -279,7 +279,7 @@ async function renderDetail(el, id, ctx) {
         <section class="panel" id="editor">
           <div class="panel-title"><h2>CONFIGURAÇÃO</h2>${ro ? "" : `<button class="btn sm primary" data-save>Salvar</button>`}</div>
           ${ro ? `<p class="dim" style="margin-top:0;font-size:17px">Este agente pertence a outro diretor ou a um time de outro responsável: você pode ver e copiar, mas não editar nem executar.</p>` : ""}
-          <form class="form-grid" onsubmit="return false" ${ro ? "inert" : ""}>
+          <form class="form-grid" data-nosubmit ${ro ? "inert" : ""}>
             ${field("Nome", inp("name", a.name, "required"), true)}
             ${field("Tipo", sel("kind", a.kind, Object.entries(LABELS.agentKind)))}
             ${field("Execução", sel("runner", runner, Object.entries(LABELS.runner)))}

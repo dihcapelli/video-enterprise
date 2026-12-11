@@ -52,7 +52,7 @@ export async function render(el, _params, ctx) {
 
     <section class="panel hi" id="foto" style="margin-top:16px">
       <div class="panel-title"><h2>📷 FOTO DO DIA X</h2><small>Registre manualmente os valores observados numa data.</small></div>
-      <form id="snap-form" onsubmit="return false">
+      <form id="snap-form" data-nosubmit>
         <div class="form-grid">
           <div class="field"><label for="s_date">Dia X</label><input id="s_date" type="date" name="date" value="${today()}" max="${today()}" required></div>
           <div class="field"><label for="s_scope">Escopo</label><select id="s_scope" name="scope">${scopeOpts()}</select></div>
@@ -192,7 +192,7 @@ export async function render(el, _params, ctx) {
     fillMetricSelect();
   };
   const metricFields = (m = {}) => [
-    ...(m.id ? [] : [{ name: "key", label: "Chave (a-z, 0-9, _)", required: true, placeholder: "ex.: ctr" }]),
+    ...(m.id ? [] : [{ name: "key", label: "Chave (a-z, 0-9, _)", required: true, placeholder: "ex.: ctr", maxlength: 40, pattern: "[a-z0-9_]+", patternHint: "Só letras minúsculas sem acento, números e _ (ex.: ctr_medio)" }]),
     { name: "label", label: "Nome exibido", value: m.label, required: true },
     { name: "kind", label: "Tipo", type: "select", value: m.kind || "number", options: Object.entries(LABELS.kind) },
     { name: "unit", label: "Unidade", value: m.unit, emptyAs: "" },
