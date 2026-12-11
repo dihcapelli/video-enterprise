@@ -1,5 +1,5 @@
 // Bootstrap da SPA: roteador por hash, HUD do diretor logado e cache de referência.
-import { api, session } from "./api.js";
+import { api, navCache, session } from "./api.js";
 import { $, $$, enhanceDates, esc, hydrateIcons, levelBar, toast, toastErr } from "./ui.js";
 import { directorSvg } from "./avatar.js";
 
@@ -78,7 +78,10 @@ async function refreshMail() {
   } catch { /* offline ou sessão expirada: o fluxo de logout já trata */ }
 }
 
-async function route() {
+let navSeq = 0;
+
+async function route(revalidate = false) {
+  const seq = ++navSeq;
   const hash = location.hash.replace(/^#\/?/, "");
   const [name = "", ...params] = hash.split("/").filter(Boolean);
   let view = name === "select" ? "office" : name || (session.token && ctx.me ? "room" : "office");
@@ -98,25 +101,33 @@ async function route() {
   $(".brand-text").innerHTML = ent ? "ENTER<b>PRISE</b>" : "STUDIO<b>16</b>";
   $$("#bottomnav-ent a").forEach((a) => a.classList.toggle("on", a.dataset.entnav === (params[0] === "company" ? "companies" : params[0] || "home")));
   $$("#bottomnav a").forEach((a) => a.classList.toggle("on", a.dataset.nav === view));
-  renderHud();
-  refreshMail();
+  if (!revalidate) { renderHud(); refreshMail(); }
 
   // Novo nó a cada rota: descarta listeners da tela anterior.
   const old = $("#view");
   const el = old.cloneNode(false);
+  // Redesenho com dados novos: mantém a altura e a rolagem para a tela não pular.
+  const keepY = window.scrollY;
+  if (revalidate) el.style.minHeight = `${old.offsetHeight}px`;
+  else el.innerHTML = `<p class="empty pixel">Carregando...</p>`;
   old.replaceWith(el);
-  el.innerHTML = `<p class="empty pixel">Carregando...</p>`;
   if (unknown && session.token && ctx.me) {
     el.innerHTML = `<div class="panel"><h2>Página não encontrada</h2><p>O endereço <code>${esc(location.hash)}</code> não existe no Studio.</p>
       <p><a class="btn primary" href="#/room">Ir para a Sala do Diretor</a></p></div>`;
     el.focus({ preventScroll: true });
     return;
   }
+  const n = navCache.begin();
   try {
     const mod = await VIEWS[view]();
     await mod.render(el, params, ctx);
     hydrateIcons(el);
+    if (revalidate) { navCache.end(n); el.style.minHeight = ""; window.scrollTo(0, keepY); return; }
+    navCache.end(n).then((changed) => {
+      if (changed && seq === navSeq && canRedraw(el)) route(true);
+    });
   } catch (e) {
+    navCache.end(n);
     console.error(e);
     // Só sugere o servidor quando a falha foi de rede (sem resposta); erro da API já traz a explicação.
     const offline = e instanceof TypeError || !e.status;
@@ -125,6 +136,19 @@ async function route() {
   }
   el.focus({ preventScroll: true });
   window.scrollTo(0, 0);
+}
+
+/** Só redesenha se a pessoa não estiver digitando ou com uma janela (modal) aberta. */
+function canRedraw(el) {
+  if (!el.isConnected || $(".modal-back")) return false;
+  const a = document.activeElement;
+  return !(a && a !== el && el.contains(a) && a.matches("input, textarea, select, [contenteditable]"));
+}
+
+/** Baixa o código de todas as telas com o app parado, para a troca não esperar a rede. */
+function preloadViews() {
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
+  idle(() => { for (const load of Object.values(VIEWS)) load().catch(() => {}); });
 }
 
 async function boot() {
@@ -141,7 +165,7 @@ async function boot() {
       if (!r.director) session.clear();
     }
   } catch (e) { toastErr(e); }
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", () => route());
   // Formulários da SPA nunca recarregam a página no Enter (sem handler inline, para a CSP).
   document.addEventListener("submit", (e) => { if (e.target.matches("form[data-nosubmit]")) e.preventDefault(); }, true);
   window.addEventListener("studio:logout", () => { toast("Sessão expirada. Entre de novo na sua sala.", "err"); ctx.go("#/office"); });
@@ -150,6 +174,7 @@ async function boot() {
   setInterval(refreshMail, MAIL_POLL_MS);
   document.addEventListener("visibilitychange", refreshMail);
   route();
+  preloadViews();
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     navigator.serviceWorker.register("sw.js").catch(() => {});
     // aviso do celular tocado com o Studio já aberto: o service worker pede para ir à tela

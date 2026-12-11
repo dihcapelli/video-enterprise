@@ -10,11 +10,12 @@ export const session = {
   start(directorId, token) {
     localStorage.setItem("studio.director", String(directorId));
     localStorage.setItem("studio.token", token);
+    forget();
   },
-  clear() { localStorage.removeItem("studio.director"); localStorage.removeItem("studio.token"); },
+  clear() { localStorage.removeItem("studio.director"); localStorage.removeItem("studio.token"); forget(); },
 };
 
-async function request(method, path, body, params) {
+function apiUrl(path, params) {
   let url = `${BASE}/api${path}`;
   if (params) {
     const qs = new URLSearchParams();
@@ -22,6 +23,21 @@ async function request(method, path, body, params) {
     const s = qs.toString();
     if (s) url += `?${s}`;
   }
+  return url;
+}
+
+async function request(method, path, body, params) {
+  const url = apiUrl(path, params);
+  // Qualquer gravação invalida o que foi guardado: nada de dado velho depois de criar/editar/excluir.
+  if (method !== "GET") forget();
+  try {
+    return await send(method, url, path, body);
+  } finally {
+    if (method !== "GET") forget();
+  }
+}
+
+async function send(method, url, path, body) {
   const headers = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (session.token) headers.Authorization = `Bearer ${session.token}`;
@@ -76,8 +92,64 @@ function validationMsg(e) {
   return field ? `${field} ${what}` : what.charAt(0).toUpperCase() + what.slice(1);
 }
 
+// ---- Leitura rápida ao trocar de tela
+// Ao abrir uma tela, os GETs devolvem na hora o que veio na última visita e buscam a versão nova
+// em segundo plano; se algo mudou, o app redesenha a tela (navCache.end). Fora da abertura
+// (botões, atualização automática), toda leitura vai ao servidor. Pedidos iguais ao mesmo tempo
+// viram um só.
+const FRESH_MS = 5000;     // abaixo disso nem confere de novo (ex.: o redesenho logo após conferir)
+const MAX_ENTRIES = 80;
+const cache = new Map();     // url -> { t, data, json }
+const inflight = new Map();  // url -> Promise
+let gen = 0;                 // muda a cada gravação/login: respostas antigas não entram no cache
+let nav = null;              // abertura de tela em andamento
+
+function forget() { gen++; cache.clear(); inflight.clear(); }
+const copy = (d) => (d === null || typeof d !== "object" ? d : structuredClone(d));
+
+function fetchGet(url, path) {
+  let p = inflight.get(url);
+  if (!p) {
+    const g = gen;
+    p = send("GET", url, path).then((data) => {
+      if (g === gen) {
+        cache.delete(url);
+        cache.set(url, { t: Date.now(), data, json: JSON.stringify(data) });
+        if (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value);
+      }
+      return data;
+    }).finally(() => { if (inflight.get(url) === p) inflight.delete(url); });
+    inflight.set(url, p);
+  }
+  return p;
+}
+
+function cachedGet(path, params) {
+  const url = apiUrl(path, params);
+  const hit = cache.get(url);
+  const n = nav;
+  if (n && hit) {
+    if (Date.now() - hit.t > FRESH_MS) {
+      n.pending.push(fetchGet(url, path).then((d) => { if (JSON.stringify(d) !== hit.json) n.changed = true; }, () => {}));
+    }
+    return Promise.resolve(copy(hit.data));
+  }
+  return fetchGet(url, path).then(copy);
+}
+
+/** Usado pelo roteador: begin() ao abrir uma tela; end() diz (depois de conferir) se precisa redesenhar. */
+export const navCache = {
+  begin() { nav = { changed: false, pending: [] }; return nav; },
+  async end(n) {
+    if (nav === n) nav = null;
+    await Promise.all(n.pending);
+    return n.changed;
+  },
+  clear: forget,
+};
+
 export const api = {
-  get: (p, params) => request("GET", p, undefined, params),
+  get: (p, params) => cachedGet(p, params),
   post: (p, body = {}) => request("POST", p, body),
   put: (p, body = {}) => request("PUT", p, body),
   patch: (p, body = {}) => request("PATCH", p, body),
