@@ -16,7 +16,11 @@ tarefas e etapas de produção dá XP, e o level mostra o volume de entregas.
 - **TI & IA › Orquestrador**: motor LLM híbrido (**Ollama local** ou **API compatível com OpenAI**), arquiteto que transforma uma demanda escrita num agente estruturado, e executor com loop de passos, ferramentas de um catálogo fechado e log de cada etapa.
 - **TI & IA**: hub de robôs, agentes de IA (Claude), webhooks e scripts que os diretores criam, configuram, conectam a um time/plataforma, executam e acompanham pelo histórico.
 - **Produção**: canais/perfis (nicho, status, responsável, prioridade, tags), um **pipeline padrão** compartilhado e **pipelines específicos** por canal, kanban e avisos de itens parados, atrasados ou bloqueados. Cada card tem **💬 comentários** (todo diretor comenta e o time é avisado no correio) e o **histórico** das etapas; ao finalizar, o item guarda o **link publicado** e a data em que foi ao ar.
-- **Gerencial** (pela Sala do Diretor): Financeiro, Marketing, Dados/KPIs, Operações e Ajustes.
+- **Gerencial** (pela Sala do Diretor): Financeiro, Marketing, Dados/KPIs, Operações, Ajustes e **Ideias & Radar**.
+- **Esteira com IA por etapa**: cada etapa do pipeline tem um agente (Pesquisa, Roteiro, Embalagem...) que gera versões para o diretor aprovar, com a API da Anthropic ou copiando o prompt para o claude.ai.
+- **Resultados do YouTube**: cada vídeo publicado comparado com a mediana do próprio canal (2×, 5×, 10×), coleta diária automática.
+- **Ideias & Radar**: banco de ideias, outliers e insights; o **Radar de Nichos** pesquisa o YouTube, dá notas aos canais, separa os outliers e agrupa **subnichos**, com medidor da cota diária.
+- **Avisos no celular** (web push): os avisos do Correio chegam como notificação no Android e no iPhone.
 - **Foto do Dia X**: registro manual e datado de métricas configuráveis, com histórico, variação e gráfico de evolução.
 
 Arquitetura detalhada: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
@@ -89,7 +93,7 @@ A documentação interativa da API fica em **http://localhost:8000/api/docs**.
 | `RADAR_DAILY_QUOTA` | `10000` | Teto diário de cota que o Radar se permite gastar (a cota do Google é de 10.000 por dia e zera às 5h de Brasília). Diminua para sempre sobrar cota para Resultados e outliers |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | — | Chaves dos avisos no celular (web push). Gere uma vez com `python tools/gerar_chaves_push.py` e coloque no `.env` e nas variáveis do Render. Nunca vão para o banco |
 | `VAPID_SUBJECT` | — | E-mail de contato dos avisos no celular (`mailto:voce@exemplo.com`) |
-| `YOUTUBE_API_KEY` | — | Chave da YouTube Data API v3 para a página Resultados (views, likes e comentários dos vídeos publicados, comparados com a mediana do canal). Sem ela, a página explica como configurar |
+| `YOUTUBE_API_KEY` | — | Chave da YouTube Data API v3 para Resultados, outliers e Radar. No servidor, deixe a chave **sem** a restrição "HTTP referrers" no Google Cloud. Sem ela, as páginas explicam como configurar |
 | `AGENT_SCHEDULER` | `1` | `0` = desliga a execução automática de agentes com intervalo (e a coleta diária do YouTube) |
 | `LLM_MODE`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `LLM_API_BASE_URL`, `LLM_API_MODEL`, `LLM_API_KEY`... | ver `.env.example` | Motor LLM do orquestrador (também ajustável na tela) |
 | `STUDIO_SECRET` | gerado e guardado no banco | Chave que assina os tokens de login. Defina no `.env` em produção (texto longo e aleatório) |
@@ -111,12 +115,13 @@ Menu **TI & IA** → **+ Novo agente** → escolha um modelo pronto (gerador de 
 
 O resultado pode virar **nota** ou **tarefa** num módulo. Agentes com intervalo rodam sozinhos enquanto o Studio estiver aberto. Chaves e tokens **nunca** são gravados no banco: só o nome da variável de ambiente.
 
-### Esteira com IA, Resultados e Ideias
+### Esteira com IA, Resultados, Ideias & Radar e avisos no celular
 - **Esteira com IA por etapa:** em **Pipelines**, "🤖 Instalar Esteira Animação 2D" cria o pipeline Pesquisa → Roteiro → Embalagem → Plano de animação → Animação/Edição → Revisão → Publicação com os agentes das salas (prompts em `backend/app/prompts/salas`). No quadro, o botão 🤖 do card gera versões (API da Anthropic) ou monta o prompt para colar no claude.ai; aprovar conclui a etapa e dá o XP. O **🤖 Briefing da IA** do canal diz aos agentes idioma, tom e estilo visual.
 - **Resultados** (botão em Dados e no canal): com `YOUTUBE_API_KEY`, cada vídeo publicado é comparado com a mediana do próprio canal (mesmo formato, 7 dias ou mais). Coleta 1 vez por dia; inscritos e views entram na Foto do Dia.
-- **Radar de Nichos** (Sala do Diretor → Menu da Diretoria → Ideias & Radar → 📡 Radar · Outliers): pesquisas no YouTube (Rápido ~370 unidades, Profundo ~1.130 com uma 2ª rodada de termos tirados dos títulos achados, Personalizado com termos e links, Atualizar favoritos). Cada canal achado ganha notas de 0 a 100 (crescimento, desempenho, recorrência, maturidade, como no hub) e cada vídeo que passa do corte escolhido (ex.: 5× a mediana do próprio canal nos longos, 10× nos Shorts; no máximo 3 por canal; só categorias do YouTube compatíveis com o tema) **vira outlier sozinho**, depois de a **IA conferir o tema** dos títulos (com `ANTHROPIC_API_KEY` é automático; sem ela, a pesquisa espera com "Copiar prompt / Colar resposta"). A pesquisa roda em segundo plano e retoma de onde parou; o Radar tem teto próprio de cota (`RADAR_DAILY_QUOTA`, padrão 10.000) e o medidor mostra o gasto do dia.
+- **Radar de Nichos** (Sala do Diretor → Menu da Diretoria → Ideias & Radar → 📡 Radar · Outliers), fases 1 e 2: pesquisas no YouTube (Rápido ~370 unidades, Profundo ~1.130 com uma 2ª rodada de termos tirados dos títulos achados, Personalizado com termos e links, Atualizar favoritos). Cada canal achado ganha notas de 0 a 100 (crescimento, desempenho, recorrência, maturidade, como no hub) e cada vídeo que passa do corte escolhido (ex.: 5× a mediana do próprio canal nos longos, 10× nos Shorts; no máximo 3 por canal; só categorias do YouTube compatíveis com o tema) **vira outlier sozinho**, depois de a **IA conferir o tema** dos títulos (com `ANTHROPIC_API_KEY` é automático; sem ela, a pesquisa espera com "Copiar prompt / Colar resposta"). A pesquisa roda em segundo plano e retoma de onde parou; o Radar tem teto próprio de cota (`RADAR_DAILY_QUOTA`, padrão 10.000) e o medidor mostra o gasto do dia.
 - **Subnichos** (Radar, fase 2; Ideias & Radar → Ver subnichos): no fim de cada pesquisa o Radar junta vídeos de canais diferentes que repetem o mesmo par de palavras no título (pelo menos 3 vídeos de 2 canais; sem IA). A IA dá um nome legível, os padrões de título e 3 temas novos (com `ANTHROPIC_API_KEY` sozinha; sem ela, "Copiar prompt / Colar resposta"). Cada tema vira ideia com os vídeos de exemplo como referência. Não gasta cota.
-- **Avisos no celular** (Ajustes → Avisos no celular): cada diretor ativa nos aparelhos dele e escolhe os tipos (por padrão: atribuições, mensagem direta, comentário, versão da IA pronta, vídeo em destaque, item bloqueado). Respeita o liga/desliga do Correio. Precisa de HTTPS (o endereço do Render serve) e das chaves `VAPID_*`; no iPhone (iOS 16.4+), primeiro "Adicionar à Tela de Início". No plano grátis do Render o servidor dorme após 15 min sem uso: os avisos de ações de vocês chegam, mas os do agendador (coleta diária, vídeo em destaque, Radar) só rodam com ele acordado.
+- **Cota do YouTube hoje**: o painel do Radar mostra o gasto do dia (Radar, Resultados e outliers), o teto e a hora em que zera. Uma busca custa 100 unidades; ler canais e vídeos custa 1 a cada 50.
+- **Avisos no celular** (Ajustes → Avisos no celular): cada diretor ativa nos aparelhos dele ("Ativar neste aparelho", "Enviar teste") e escolhe os tipos (por padrão: atribuições, mensagem direta, comentário, versão da IA pronta, vídeo em destaque, item bloqueado). Respeita o liga/desliga do Correio. Precisa de HTTPS (o endereço do Render serve) e das chaves `VAPID_*`; no iPhone (iOS 16.4+), primeiro "Adicionar à Tela de Início". No plano grátis do Render o servidor dorme após 15 min sem uso: os avisos de ações de vocês chegam, mas os do agendador (coleta diária, vídeo em destaque, Radar) só rodam com ele acordado.
 - **Ideias & Radar** (no Menu da Diretoria, na Sala do Diretor): banco de ideias ("virar item" cria o card), **outliers** (com a chave do YouTube, basta o link: o Studio calcula o multiplicador) e **insights** dos diretores. A Sala de Pesquisa recebe os outliers do canal, do nicho e os gerais; Pesquisa e Embalagem recebem os insights marcados com 🤖. As ideias que a Pesquisa sugere e vocês não escolhem ficam guardadas no banco.
 
 ### Orquestrador de agentes (Ollama local ou API)
@@ -146,6 +151,8 @@ Ferramentas do catálogo (somente leitura/cálculo, sem rede e sem arquivos): `a
 O arquivo `.env` fica fora do git (`.gitignore`): nunca publique a senha. O agente "Backup do banco" só faz cópias de SQLite; no Supabase use os backups do próprio painel.
 
 **Segurança no Supabase:** ao subir com Postgres, o Studio liga o RLS (Row Level Security) em toda tabela do schema `public` que ainda não tem. O Studio entra como dono das tabelas e não é afetado; a API do Supabase (chave anon) fica sem acesso. Se algum dia um app precisar ler pela API, crie uma regra (policy) para ele.
+
+**Desempenho do banco:** os índices dos filtros mais usados (Correio, Produção, Tarefas, Radar e chaves estrangeiras) ficam declarados em `backend/app/models.py` (`PERFORMANCE_INDEXES`) e o `db.migrate` cria os que faltam em bancos que já existem, sem apagar nada. As listas carregam o que precisam de uma vez (sem uma consulta por time ou por item) e leituras repetidas no mesmo pedido (permissões, configurações) usam um cache que se apaga a cada gravação (`services/request_cache.py`). O teste `backend/tests/test_performance_paths.py` garante que as listas não fazem mais consultas quando os dados crescem.
 
 ### Testes
 ```bash
@@ -178,7 +185,21 @@ Cada diretor abre `http://IP-DA-MÁQUINA:8000`, toca na própria sala e digita a
 
 ---
 
-## 3. Deploy em domínio próprio
+## 3. Deploy no Render (plano grátis) + Supabase
+
+É assim que o Studio está no ar hoje.
+
+1. **Render → New → Web Service** e escolha este repositório e a branch publicada.
+2. Language **Docker** (usa o `Dockerfile`), região **Oregon (US West)** (perto do Supabase us-west-2), instância **Free** e, em Advanced, **Health Check Path** `/api/health`. A porta é a que o Render informa.
+3. **Environment**: `DATABASE_URL` (Supabase → Connect → Session pooler, com a senha), `SEED_DEMO=0`, `YOUTUBE_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` e, quando houver, `ANTHROPIC_API_KEY`. `STUDIO_SECRET` é opcional: sem ele, a chave de login fica guardada no banco e continua a mesma.
+4. **Deploy**. Na primeira subida o Studio cria as tabelas e os índices que faltam e liga o RLS; nada é apagado. Cada push na branch publica sozinho.
+
+Cuidados:
+- **Um servidor por banco.** Dois serviços ligados no mesmo `DATABASE_URL` rodam a coleta diária e as pesquisas do Radar em dobro. Ao trocar de serviço, suspenda o antigo.
+- **Plano grátis do Render**: o servidor dorme após 15 min sem uso e o primeiro acesso depois disso pode levar 50 s ou mais. Enquanto dorme, o agendador (coleta diária, vídeo em destaque, Radar) fica parado.
+- A conta grátis do Render tem um membro só: quem é dono do serviço é quem edita as variáveis.
+
+## 3b. Deploy em domínio próprio
 
 A aplicação é um único processo (API + frontend estático). Caminho recomendado:
 
@@ -222,21 +243,25 @@ npx cap add ios && npx cap add android
 ```
 - Em `frontend/index.html`, defina `<script>window.STUDIO_API_BASE="https://studio.seudominio.com"</script>` antes do `app.js` (ou configure na tela Ajustes).
 - Mantenha `capacitor://localhost` (iOS) e `http://localhost` (Android) em `CORS_ORIGINS`.
-- Gere ícones PNG (1024px) a partir de `frontend/icons/icon.svg` com `@capacitor/assets`.
+- Os ícones PNG de 192 e 512 px (e o `apple-touch-icon`) já estão em `frontend/icons`; para as lojas, gere os de 1024 px a partir de `frontend/icons/icon.svg` com `@capacitor/assets`.
 - `npx cap open ios` (Xcode) / `npx cap open android` (Android Studio) para compilar e publicar.
 
-**Fase 3 (opcional):** notificações push para avisos críticos (`@capacitor/push-notifications` + um endpoint de envio) e cache offline de leitura.
+**Avisos no celular:** já funcionam pelo navegador (web push, ver "Avisos no celular" acima), sem loja. Num app de loja com Capacitor, o caminho seria `@capacitor/push-notifications` usando o mesmo envio do Correio.
+
+**Fase 3 (opcional):** cache offline de leitura.
 
 ---
 
 ## Estrutura
 ```
 backend/app/        API FastAPI (rotas → serviços → repositórios → modelos)
+backend/app/prompts/salas/   prompts dos agentes da esteira (Pesquisa, Roteiro, Embalagem...)
 backend/tests/      testes pytest
 frontend/           SPA 16-bit (HTML/CSS/JS), PWA
 docs/               arquitetura
 agents/scripts/     scripts executáveis por agentes (opt-in)
 run.py              inicia o servidor (--open abre o navegador)
 *.bat, iniciar.sh   lançadores; tools/build_portable.ps1 gera o modo portátil
+tools/              gerar_chaves_push.py (chaves VAPID), migrar_banco.py (SQLite → Supabase)
 Dockerfile          imagem de produção
 ```
