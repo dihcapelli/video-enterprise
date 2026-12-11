@@ -103,6 +103,25 @@ def migrate(bind: Engine) -> None:
         for table, column, ddl in ADDED_COLUMNS:
             if table in tables and column not in {c["name"] for c in insp.get_columns(table)}:
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+    if bind.dialect.name == "postgresql":
+        protect_tables(bind)
+
+
+def protect_tables(bind: Engine) -> None:
+    """Postgres (Supabase): liga o RLS em toda tabela do schema public que ainda não tem.
+
+    O Studio entra como dono das tabelas e não é afetado; a API do Supabase (chave anon/authenticated)
+    fica sem acesso. Desfazer, se um dia precisar: ALTER TABLE <tabela> DISABLE ROW LEVEL SECURITY.
+    """
+    from sqlalchemy import text
+
+    with bind.begin() as conn:
+        names = conn.execute(text(
+            "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity "
+            "AND pg_get_userbyid(c.relowner) = current_user")).scalars().all()
+        for name in names:
+            conn.execute(text(f'ALTER TABLE public."{name}" ENABLE ROW LEVEL SECURITY'))
 
 
 def init_db(bind: Engine | None = None) -> None:

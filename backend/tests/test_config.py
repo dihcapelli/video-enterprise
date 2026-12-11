@@ -25,3 +25,16 @@ def test_dotenv_inline_comments(tmp_path, monkeypatch):
     assert os.environ["T_KEY"] == "AIzaABC"
     for k in ("T_MODE", "T_EMPTY", "T_URL", "T_QUOTED", "T_EXP", "T_KEY"):
         monkeypatch.delenv(k, raising=False)
+
+
+def test_protect_tables_only_runs_on_postgres(monkeypatch):
+    """No SQLite o migrate não tenta ligar RLS (só existe no Postgres)."""
+    from sqlalchemy import create_engine
+
+    from app import db
+
+    called = []
+    monkeypatch.setattr(db, "protect_tables", lambda bind: called.append(bind))
+    eng = create_engine("sqlite://")
+    db.init_db(eng)
+    assert called == []

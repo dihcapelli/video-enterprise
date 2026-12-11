@@ -145,6 +145,8 @@ Ferramentas do catálogo (somente leitura/cálculo, sem rede e sem arquivos): `a
 
 O arquivo `.env` fica fora do git (`.gitignore`): nunca publique a senha. O agente "Backup do banco" só faz cópias de SQLite; no Supabase use os backups do próprio painel.
 
+**Segurança no Supabase:** ao subir com Postgres, o Studio liga o RLS (Row Level Security) em toda tabela do schema `public` que ainda não tem. O Studio entra como dono das tabelas e não é afetado; a API do Supabase (chave anon) fica sem acesso. Se algum dia um app precisar ler pela API, crie uma regra (policy) para ele.
+
 ### Testes
 ```bash
 pip install -r requirements-dev.txt
