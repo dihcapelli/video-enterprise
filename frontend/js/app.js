@@ -13,6 +13,7 @@ const VIEWS = {
   ai: () => import("./views/ai.js"),
   data: () => import("./views/data.js"),
   results: () => import("./views/results.js"),
+  ideas: () => import("./views/ideas.js"),
   enterprise: () => import("./views/enterprise.js"),
   settings: () => import("./views/settings.js"),
   mail: () => import("./views/mail.js"),

@@ -259,6 +259,70 @@ class ChannelPerformance(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
+class Outlier(Base):
+    """Vídeo de referência que fez muito mais views que a mediana do próprio canal.
+    A Sala de Pesquisa usa os do canal, os do mesmo nicho e os gerais."""
+
+    __tablename__ = "outliers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"), nullable=True, index=True)
+    niche: Mapped[str] = mapped_column(String(60), default="", index=True)  # vazio = vale para todos
+    youtube_id: Mapped[str] = mapped_column(String(20), default="", index=True)
+    url: Mapped[str] = mapped_column(String(300), default="")
+    title: Mapped[str] = mapped_column(String(200), default="")
+    ref_channel: Mapped[str] = mapped_column(String(120), default="")  # canal de referência (nome)
+    ref_channel_id: Mapped[str] = mapped_column(String(40), default="")
+    views: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    multiplier: Mapped[float | None] = mapped_column(Float, nullable=True)  # views ÷ mediana do canal de referência
+    base: Mapped[float | None] = mapped_column(Float, nullable=True)  # a mediana usada
+    kind: Mapped[str] = mapped_column(String(10), default="longo")  # longo | short
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    thumb_url: Mapped[str] = mapped_column(String(300), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")  # thumb, gatilho, padrão do título
+    origin: Mapped[str] = mapped_column(String(10), default="manual")  # manual | youtube
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("directors.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class Idea(Base):
+    """Banco de ideias: anotadas à mão ou guardadas da Sala de Pesquisa; viram item de produção."""
+
+    __tablename__ = "ideas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"), nullable=True, index=True)
+    niche: Mapped[str] = mapped_column(String(60), default="")
+    title: Mapped[str] = mapped_column(String(200))
+    notes: Mapped[str] = mapped_column(Text, default="")
+    refs: Mapped[str] = mapped_column(Text, default="[]")  # JSON: lista de links de referência
+    format: Mapped[str] = mapped_column(String(20), default="")
+    status: Mapped[str] = mapped_column(String(15), default="nova", index=True)  # nova|boa|virou_item|descartada
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("production_items.id", ondelete="SET NULL"), nullable=True)
+    origin: Mapped[str] = mapped_column(String(10), default="manual")  # manual | pesquisa
+    details: Mapped[str] = mapped_column(Text, default="")  # JSON: a ideia completa da Sala de Pesquisa
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("directors.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class Insight(Base):
+    """Aprendizado dos diretores (thumb, título, gancho...). Os marcados vão para os agentes."""
+
+    __tablename__ = "insights"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"), nullable=True, index=True)
+    niche: Mapped[str] = mapped_column(String(60), default="")
+    category: Mapped[str] = mapped_column(String(15), default="geral")  # thumb|titulo|gancho|roteiro|formato|geral
+    text: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(300), default="")
+    use_in_agents: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("directors.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now, index=True)
+
+
 class Task(Base):
     """Tarefa genérica (produção ou módulos transversais). Concluir concede XP."""
 

@@ -99,6 +99,7 @@ function html(w, sel) {
     ${w.can_edit ? `
       ${draft ? `<div class="row">
         ${choice ? `<label class="check"><input type="checkbox" data-use-title checked> Usar como título do card</label>` : ""}
+        ${w.room === "pesquisa" ? `<label class="check"><input type="checkbox" data-keep-others checked> Guardar as outras ideias no banco</label>` : ""}
         <span style="flex:1"></span>
         <button class="btn sm ghost" data-edit-out>✎ Editar</button>
         <button class="btn sm" data-discard>Descartar</button>
@@ -181,7 +182,8 @@ export async function stageWorkModal(itemId, ctx) {
             const pick = (n) => { const r = mod.querySelector(`input[name="${n}"]:checked`); return r ? Number(r.value) : undefined; };
             const choice = Object.fromEntries(["ideia", "titulo", "thumb"].map((n) => [n, pick(n)]).filter(([, x]) => x !== undefined));
             const useTitle = mod.querySelector("[data-use-title]")?.checked ?? false;
-            const res = await api.post(`/stage-outputs/${v.id}/approve`, { choice, use_title: useTitle });
+            const keepOthers = mod.querySelector("[data-keep-others]")?.checked ?? true;
+            const res = await api.post(`/stage-outputs/${v.id}/approve`, { choice, use_title: useTitle, keep_others: keepOthers });
             xpFeedback(res, () => ctx.refreshHud());
             toast(`✓ ${esc(w.stage.name)} aprovada`, "xp");
             changed = true;

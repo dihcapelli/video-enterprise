@@ -129,7 +129,7 @@ export async function render(el, params, ctx) {
     el.innerHTML = `
       <div class="page-head">
         <h1>PRODUÇÃO</h1>
-        <div class="row"><a class="btn ghost" href="#/pipelines">Pipelines</a>${ch.can_edit === false ? lockBadge(`Só o responsável pelo time e os collabs editam. Você vê tudo.`) : `<button class="btn primary" data-new>+ Novo item</button>`}</div>
+        <div class="row"><a class="btn ghost" href="#/ideas">💡 Ideias</a><a class="btn ghost" href="#/pipelines">Pipelines</a>${ch.can_edit === false ? lockBadge(`Só o responsável pelo time e os collabs editam. Você vê tudo.`) : `<button class="btn primary" data-new>+ Novo item</button>`}</div>
       </div>
       <nav class="channel-tabs" aria-label="Canais">
         ${channels.map((c) => `<a class="btn sm ${c.id === channelId ? "active" : ""}" href="#/production/${c.id}">

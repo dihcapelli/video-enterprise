@@ -36,6 +36,7 @@ from ..repositories import (
     StageRepo,
 )
 from . import agents as agents_svc
+from . import ideas as ideas_svc
 from . import item_talk
 from . import notifications as notif
 from . import pipelines as pipelines_svc
@@ -257,7 +258,11 @@ def build_input(session: Session, item: ProductionItem, room: str, feedback: str
             "numero_ideias": b.get("numero_ideias") or 10,
         }
         entrada["tema_sugerido"] = item.description or item.title
-        entrada["outliers"] = []  # banco de outliers: próxima fase
+        entrada["outliers"] = ideas_svc.outliers_for_agents(session, ch)
+    if room in ("pesquisa", "embalagem"):
+        insights = ideas_svc.insights_for_agents(session, ch)
+        if insights:
+            entrada["insights_dos_diretores"] = insights
     if feedback:
         entrada["feedback"] = feedback
     previous = next((o for o in _versions(session, item.id, room) if content_of(o)), None)
@@ -476,7 +481,8 @@ def default_choice(room: str, content: dict | None) -> dict:
     return {}
 
 
-def approve(session: Session, output_id: int, me: int, choice: dict | None = None, use_title: bool = True) -> StageOutput:
+def approve(session: Session, output_id: int, me: int, choice: dict | None = None, use_title: bool = True,
+            keep_others: bool = True) -> StageOutput:
     """Grava a escolha e marca a versão como aprovada. Quem chama conclui a etapa (advance)."""
     o = get_output(session, output_id)
     it = ItemRepo(session).get(o.item_id)
@@ -496,6 +502,8 @@ def approve(session: Session, output_id: int, me: int, choice: dict | None = Non
     if o.room == "pesquisa":
         ideia = _pick(_lista(final.get("ideias")), choice.get("ideia"), "a ideia")
         final["ideia_escolhida"] = ideia
+        # A escolhida fica no banco ligada ao item; as outras viram ideias "novas" para depois.
+        ideas_svc.save_from_research(session, it, _lista(final.get("ideias")), int(choice["ideia"]), me, keep_others)
         if use_title and isinstance(ideia.get("titulo"), str) and ideia["titulo"].strip():
             new_title = ideia["titulo"].strip()
             desc = (ideia.get("descricao") or "").strip()

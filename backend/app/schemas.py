@@ -324,6 +324,7 @@ class OutputEditIn(BaseModel):
 class ApproveIn(BaseModel):
     choice: dict = Field(default_factory=dict)  # pesquisa: {"ideia": i}; embalagem: {"titulo": i, "thumb": j}
     use_title: bool = True  # usar a ideia/título escolhido como título do card
+    keep_others: bool = True  # Pesquisa: guardar as ideias não escolhidas no banco de ideias
 
 
 class AdvanceOut(BaseModel):
@@ -707,3 +708,78 @@ class CrmOrgNode(BaseModel):
     role_in_deal: str
     relationship: str
     children: list[CrmOrgNode] = Field(default_factory=list)
+
+
+# ---------- Ideias, outliers e insights ----------
+class OutlierIn(BaseModel):
+    url: str = Field(min_length=1, max_length=300)
+    channel_id: int | None = None  # None = vale para o nicho (ou para todos)
+    niche: str = Field(default="", max_length=60)
+    title: str = Field(default="", max_length=200)
+    ref_channel: str = Field(default="", max_length=120)
+    views: int | None = Field(default=None, ge=0)
+    multiplier: float | None = Field(default=None, ge=0)
+    median: float | None = Field(default=None, gt=0)  # sem chave: o Studio calcula views ÷ mediana
+    kind: Literal["longo", "short"] = "longo"
+    notes: str = Field(default="", max_length=4000)
+    fetch: bool = True  # ler título, views e multiplicador no YouTube (se houver chave)
+
+
+class OutlierPatch(BaseModel):
+    channel_id: int | None = None
+    niche: str | None = Field(default=None, max_length=60)
+    title: str | None = Field(default=None, max_length=200)
+    ref_channel: str | None = Field(default=None, max_length=120)
+    views: int | None = Field(default=None, ge=0)
+    multiplier: float | None = Field(default=None, ge=0)
+    kind: Literal["longo", "short"] | None = None
+    notes: str | None = Field(default=None, max_length=4000)
+
+
+class IdeaIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    notes: str = Field(default="", max_length=8000)
+    refs: list[str] = Field(default_factory=list, max_length=20)
+    format: ItemFormat = ""
+    channel_id: int | None = None
+    niche: str = Field(default="", max_length=60)
+    status: Literal["nova", "boa", "descartada"] = "nova"
+
+
+class IdeaPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    notes: str | None = Field(default=None, max_length=8000)
+    refs: list[str] | None = Field(default=None, max_length=20)
+    format: ItemFormat | None = None
+    channel_id: int | None = None
+    niche: str | None = Field(default=None, max_length=60)
+    status: Literal["nova", "boa", "descartada"] | None = None
+
+
+class IdeaToItemIn(BaseModel):
+    channel_id: int | None = None  # None = o canal da ideia
+
+
+class RefIn(BaseModel):
+    url: str = Field(min_length=1, max_length=300)
+
+
+InsightCategory = Literal["thumb", "titulo", "gancho", "roteiro", "formato", "geral"]
+
+
+class InsightIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    category: InsightCategory = "geral"
+    source: str = Field(default="", max_length=300)
+    channel_id: int | None = None
+    niche: str = Field(default="", max_length=60)
+    use_in_agents: bool = True
+
+
+class InsightPatch(BaseModel):
+    text: str | None = Field(default=None, min_length=1, max_length=2000)
+    category: InsightCategory | None = None
+    source: str | None = Field(default=None, max_length=300)
+    channel_id: int | None = None
+    niche: str | None = Field(default=None, max_length=60)
+    use_in_agents: bool | None = None

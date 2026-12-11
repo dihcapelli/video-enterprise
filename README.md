@@ -108,6 +108,11 @@ Menu **TI & IA** → **+ Novo agente** → escolha um modelo pronto (gerador de 
 
 O resultado pode virar **nota** ou **tarefa** num módulo. Agentes com intervalo rodam sozinhos enquanto o Studio estiver aberto. Chaves e tokens **nunca** são gravados no banco: só o nome da variável de ambiente.
 
+### Esteira com IA, Resultados e Ideias
+- **Esteira com IA por etapa:** em **Pipelines**, "🤖 Instalar Esteira Animação 2D" cria o pipeline Pesquisa → Roteiro → Embalagem → Plano de animação → Animação/Edição → Revisão → Publicação com os agentes das salas (prompts em `backend/app/prompts/salas`). No quadro, o botão 🤖 do card gera versões (API da Anthropic) ou monta o prompt para colar no claude.ai; aprovar conclui a etapa e dá o XP. O **🤖 Briefing da IA** do canal diz aos agentes idioma, tom e estilo visual.
+- **Resultados** (botão em Dados e no canal): com `YOUTUBE_API_KEY`, cada vídeo publicado é comparado com a mediana do próprio canal (mesmo formato, 7 dias ou mais). Coleta 1 vez por dia; inscritos e views entram na Foto do Dia.
+- **Ideias** (botão em Produção): banco de ideias ("virar item" cria o card), **outliers** (com a chave do YouTube, basta o link: o Studio calcula o multiplicador) e **insights** dos diretores. A Sala de Pesquisa recebe os outliers do canal, do nicho e os gerais; Pesquisa e Embalagem recebem os insights marcados com 🤖. As ideias que a Pesquisa sugere e vocês não escolhem ficam guardadas no banco.
+
 ### Orquestrador de agentes (Ollama local ou API)
 Abas **Motor LLM · Criador · Executor** dentro de TI & IA.
 

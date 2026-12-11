@@ -95,6 +95,18 @@ class ChannelPerformanceRepo(Repository[m.ChannelPerformance]):
     model = m.ChannelPerformance
 
 
+class OutlierRepo(Repository[m.Outlier]):
+    model = m.Outlier
+
+
+class IdeaRepo(Repository[m.Idea]):
+    model = m.Idea
+
+
+class InsightRepo(Repository[m.Insight]):
+    model = m.Insight
+
+
 class TaskRepo(Repository[m.Task]):
     model = m.Task
 

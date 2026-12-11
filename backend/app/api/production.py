@@ -439,5 +439,5 @@ def stage_output_discard(output_id: int, db: DB, me: Me):
 def stage_output_approve(output_id: int, body: s.ApproveIn, db: DB, me: Me):
     """Aprova a versão (com a escolha da ideia/título/thumb) e conclui a etapa, como o "Concluir"."""
     o = _require_output(db, me, output_id)
-    stage_ai.approve(db, output_id, me, body.choice, body.use_title)
+    stage_ai.approve(db, output_id, me, body.choice, body.use_title, body.keep_others)
     return advance_item(o.item_id, db, me)
