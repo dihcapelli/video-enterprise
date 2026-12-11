@@ -340,7 +340,11 @@ def create_search(session: Session, data: dict, me: int | None) -> dict:
 
 
 def list_searches(session: Session, limit: int = 30) -> list[dict]:
-    return [_search_out(s) for s in RadarSearchRepo(session).list(order_by=[RadarSearch.id.desc()])[:limit]]
+    from sqlalchemy.orm import defer
+
+    # o estado interno (candidatos, títulos) pode ser grande e a lista não usa: fica de fora da consulta
+    stmt = select(RadarSearch).options(defer(RadarSearch.state)).order_by(RadarSearch.id.desc()).limit(limit)
+    return [_search_out(s) for s in session.scalars(stmt)]
 
 
 def get_search(session: Session, search_id: int) -> RadarSearch:
@@ -883,12 +887,18 @@ def list_channels(session: Session, f: dict) -> dict:
     order = {"nota": [RadarChannel.score.is_(None), RadarChannel.score.desc()],
              "inscritos": [RadarChannel.subscribers.is_(None), RadarChannel.subscribers.desc()],
              "recentes": [RadarChannel.analyzed_at.desc()]}.get(f.get("order") or "nota")
-    rows = RadarChannelRepo(session).list(*conds, order_by=[*order, RadarChannel.id.desc()])
-    if f.get("format"):
-        rows = [r for r in rows if json.loads(r.metrics or "{}").get("formato") == f["format"]]
     page, size = max(1, int(f.get("page") or 1)), 30
-    return {"total": len(rows), "page": page, "pages": max(1, math.ceil(len(rows) / size)),
-            "items": [channel_out(r) for r in rows[(page - 1) * size: page * size]]}
+    if f.get("format"):  # o formato fica dentro do JSON de métricas: filtra aqui (raro e com poucos canais)
+        rows = RadarChannelRepo(session).list(*conds, order_by=[*order, RadarChannel.id.desc()])
+        rows = [r for r in rows if json.loads(r.metrics or "{}").get("formato") == f["format"]]
+        total, rows = len(rows), rows[(page - 1) * size: page * size]
+    else:  # caminho comum: conta e pagina no banco, sem trazer todos os canais
+        where = [c for c in conds if c is not None]
+        total = session.scalar(select(func.count()).select_from(RadarChannel).where(*where)) or 0
+        rows = list(session.scalars(select(RadarChannel).where(*where).order_by(*order, RadarChannel.id.desc())
+                                    .offset((page - 1) * size).limit(size)))
+    return {"total": total, "page": page, "pages": max(1, math.ceil(total / size)),
+            "items": [channel_out(r) for r in rows]}
 
 
 def get_channel(session: Session, channel_id: int) -> RadarChannel:

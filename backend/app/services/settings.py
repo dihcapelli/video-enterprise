@@ -27,8 +27,13 @@ def _cast(key: str, raw: str):
 
 
 def get_all(session: Session) -> dict:
-    stored = {s.key: s.value for s in SettingRepo(session).list()}
-    return {k: _cast(k, stored[k]) if k in stored else v for k, v in DEFAULTS.items()}
+    from .request_cache import cached
+
+    def load() -> dict:
+        stored = {s.key: s.value for s in SettingRepo(session).list()}
+        return {k: _cast(k, stored[k]) if k in stored else v for k, v in DEFAULTS.items()}
+
+    return dict(cached(session, "settings", load))  # cópia: quem chama pode alterar o dict
 
 
 def update(session: Session, changes: dict) -> dict:

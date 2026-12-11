@@ -48,16 +48,23 @@ def check_strength(password: str) -> None:
         raise Invalid(f"A senha precisa ter pelo menos {MIN_PASSWORD} caracteres")
 
 
+_SECRET_CACHE: dict[str, bytes] = {}  # por banco: a chave gravada no banco nunca muda depois de criada
+
+
 def _secret(session: Session) -> bytes:
     env = os.getenv("STUDIO_SECRET")
     if env:
         return env.encode()
+    db_key = str(session.get_bind().url)
+    if db_key in _SECRET_CACHE:
+        return _SECRET_CACHE[db_key]
     repo = SettingRepo(session)
     row = repo.get("auth_secret")
     if not row:
         row = repo.create(key="auth_secret", value=secrets.token_hex(32))
         session.commit()
-    return row.value.encode()
+    _SECRET_CACHE[db_key] = row.value.encode()
+    return _SECRET_CACHE[db_key]
 
 
 def _sign(session: Session, director: Director, exp: int) -> str:

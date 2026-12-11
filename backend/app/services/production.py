@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
-from ..models import ProductionItem
+from ..models import PipelineStage, ProductionItem
 from ..models import now as utcnow
 from ..repositories import DirectorRepo, ItemRepo, StageRepo
 from . import alerts as alerts_svc
@@ -24,9 +24,15 @@ def _now() -> datetime:
     return utcnow()
 
 
-def to_out(session: Session, item: ProductionItem, cfg: dict | None = None, comments: int | None = None) -> dict:
+_NO_STAGE = object()
+
+
+def to_out(session: Session, item: ProductionItem, cfg: dict | None = None, comments: int | None = None,
+           stage=_NO_STAGE) -> dict:
+    """stage: a etapa já carregada (listas passam de um mapa, para não buscar uma por item)."""
     cfg = cfg or settings_svc.get_all(session)
-    stage = StageRepo(session).get(item.stage_id) if item.stage_id else None
+    if stage is _NO_STAGE:
+        stage = StageRepo(session).get(item.stage_id) if item.stage_id else None
     data = {c: getattr(item, c) for c in (
         "id", "channel_id", "platform_id", "stage_id", "title", "description", "director_id", "priority",
         "due_date", "blocked", "blocked_reason", "status", "stage_entered_at", "created_at",
@@ -56,7 +62,9 @@ def list_items(session: Session, channel_id: int | None = None, director_id: int
     )
     cfg = settings_svc.get_all(session)
     counts = item_talk.comment_counts(session, [r.id for r in rows])
-    return [to_out(session, r, cfg, counts.get(r.id, 0)) for r in rows]
+    stage_ids = {r.stage_id for r in rows if r.stage_id}
+    stages = {s.id: s for s in StageRepo(session).list(PipelineStage.id.in_(stage_ids))} if stage_ids else {}
+    return [to_out(session, r, cfg, counts.get(r.id, 0), stages.get(r.stage_id) if r.stage_id else None) for r in rows]
 
 
 def board(session: Session, channel_id: int) -> dict:

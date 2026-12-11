@@ -103,8 +103,26 @@ def migrate(bind: Engine) -> None:
         for table, column, ddl in ADDED_COLUMNS:
             if table in tables and column not in {c["name"] for c in insp.get_columns(table)}:
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+    create_missing_indexes(bind)
     if bind.dialect.name == "postgresql":
         protect_tables(bind)
+
+
+def create_missing_indexes(bind: Engine) -> None:
+    """Cria os índices declarados nos models que ainda não existem (create_all só cria em tabelas novas)."""
+    from sqlalchemy import inspect
+
+    insp = inspect(bind)
+    tables = set(insp.get_table_names())
+    for table in Base.metadata.sorted_tables:
+        if table.name not in tables:
+            continue
+        have = {i["name"] for i in insp.get_indexes(table.name)}
+        cols = {c["name"] for c in insp.get_columns(table.name)}
+        for idx in table.indexes:
+            # só cria se o banco já tem todas as colunas (banco muito antigo: o índice espera, o Studio sobe)
+            if idx.name and idx.name not in have and {c.name for c in idx.columns} <= cols:
+                idx.create(bind, checkfirst=True)
 
 
 def protect_tables(bind: Engine) -> None:

@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -733,3 +734,31 @@ class PushSubscription(Base):
     last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     failures: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str] = mapped_column(String(200), default="")
+
+
+# ---------------------------------------------------------------- índices de performance
+# Cobrem os filtros e ordenações usados de verdade (auditoria de 11/12/2026) e as chaves estrangeiras
+# cujos pais são apagados pelo Studio (etapas, times, pesquisas do Radar). Bancos que já existem recebem
+# os que faltam em db.migrate; nenhum índice antigo é removido.
+PERFORMANCE_INDEXES = (
+    # Correio: contador de não lidos (consultado a cada 30 s por diretor) e caixa de entrada por data
+    Index("ix_notifications_director_unread", Notification.director_id, Notification.read_at),
+    Index("ix_notifications_director_created", Notification.director_id, Notification.created_at),
+    # Produção: quadro por etapa, "meus itens" e apagar etapa
+    Index("ix_production_items_stage_id", ProductionItem.stage_id),
+    Index("ix_production_items_director_status", ProductionItem.director_id, ProductionItem.status),
+    Index("ix_production_items_channel_status", ProductionItem.channel_id, ProductionItem.status),
+    # Tarefas e times
+    Index("ix_tasks_channel_id", Task.channel_id),
+    Index("ix_channels_pipeline_id", Channel.pipeline_id),
+    Index("ix_stage_outputs_stage_id", StageOutput.stage_id),
+    # Radar: filtro "canais desta pesquisa", subnichos da pesquisa e apagar pesquisa
+    Index("ix_radar_channels_last_search_id", RadarChannel.last_search_id),
+    Index("ix_radar_calls_search_id", RadarCall.search_id),
+    Index("ix_radar_niches_search_id", RadarNiche.search_id),
+    Index("ix_radar_searches_channel_id", RadarSearch.channel_id),
+    # Métricas, finanças e agentes por time
+    Index("ix_snapshot_values_metric_id", SnapshotValue.metric_id),
+    Index("ix_finance_entries_channel_id", FinanceEntry.channel_id),
+    Index("ix_agents_channel_id", Agent.channel_id),
+)
