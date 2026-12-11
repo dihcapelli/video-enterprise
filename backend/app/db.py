@@ -81,6 +81,8 @@ ADDED_COLUMNS = [
     ("directors", "appearance", "TEXT"),
     ("directors", "password_hash", "VARCHAR(255)"),
     ("tasks", "created_by", "INTEGER"),
+    ("production_items", "published_url", "VARCHAR(300) NOT NULL DEFAULT ''"),
+    ("production_items", "published_at", "DATE"),
 ]
 
 

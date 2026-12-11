@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from .. import schemas as s
 from ..services import channels as channels_svc
 from ..services import events as ev
+from ..services import item_talk as talk
 from ..services import permissions as perm
 from ..services import pipelines as pipelines_svc
 from ..services import platforms as platforms_svc
@@ -261,6 +262,7 @@ def list_items(db: DB, me: Me, channel_id: int | None = None, director_id: int |
 def create_item(body: s.ItemIn, db: DB, me: Me):
     perm.require_channel(db, me, body.channel_id)
     out = production_svc.create(db, body.model_dump())
+    talk.record(db, out["id"], "created", me, to_stage=ev.stage_name(db, out["stage_id"]))
     ev.item(db, "item_created", out, me, "criou o item", to=[])
     if body.director_id:
         ev.item_assigned(db, out, me)
@@ -293,6 +295,9 @@ def advance_item(item_id: int, db: DB, me: Me):
     it = perm.require_item(db, me, item_id)
     stage = ev.stage_name(db, it.stage_id)
     out = production_svc.advance(db, item_id, me)
+    done = out["item"]["status"] == "done"
+    talk.record(db, item_id, "finished" if done else "advanced", me, from_stage=stage,
+                to_stage="" if done else ev.stage_name(db, out["item"]["stage_id"]))
     if out["item"]["status"] == "done":
         ev.item(db, "item_published", out["item"], me, "finalizou o item", body=f"Última etapa: {stage}")
     else:
@@ -305,16 +310,23 @@ def advance_item(item_id: int, db: DB, me: Me):
 
 @router.post("/items/{item_id}/back", response_model=s.ItemOut, tags=["produção"])
 def back_item(item_id: int, db: DB, me: Me):
-    perm.require_item(db, me, item_id)
+    it = perm.require_item(db, me, item_id)
+    was_done, before = it.status == "done", ev.stage_name(db, it.stage_id)
     out = production_svc.back(db, item_id)
+    talk.record(db, item_id, "reopened" if was_done else "back", me,
+                from_stage="" if was_done else before, to_stage=ev.stage_name(db, out["stage_id"]))
     ev.item(db, "item_back", out, me, "voltou para retrabalho o item", body=f"Agora em: {ev.stage_name(db, out['stage_id'])}")
     return perm.mark_items(db, me, [out])[0]
 
 
 @router.post("/items/{item_id}/move", response_model=s.ItemOut, tags=["produção"])
 def move_item(item_id: int, body: s.MoveIn, db: DB, me: Me):
-    perm.require_item(db, me, item_id)
+    it = perm.require_item(db, me, item_id)
+    old_stage, was_done = it.stage_id, it.status != "active"
+    before = "Concluídos" if was_done else ev.stage_name(db, old_stage)
     out = production_svc.move(db, item_id, body.stage_id)
+    if body.stage_id != old_stage or was_done:
+        talk.record(db, item_id, "moved", me, from_stage=before, to_stage=ev.stage_name(db, out["stage_id"]))
     ev.item(db, "item_moved", out, me, "moveu o item", body=f"Agora em: {ev.stage_name(db, out['stage_id'])}")
     return perm.mark_items(db, me, [out])[0]
 
@@ -333,3 +345,22 @@ def unblock_item(item_id: int, db: DB, me: Me):
     out = production_svc.set_blocked(db, item_id, False)
     ev.item(db, "item_unblocked", out, me, "desbloqueou o item")
     return perm.mark_items(db, me, [out])[0]
+
+
+# ---------- conversa e linha do tempo do item ----------
+@router.get("/items/{item_id}/thread", tags=["produção"])
+def item_thread(item_id: int, db: DB, me: Me):
+    """Comentários (todos os diretores veem e comentam) e histórico de etapas do item."""
+    return talk.thread(db, item_id, me)
+
+
+@router.post("/items/{item_id}/comments", status_code=201, tags=["produção"])
+def comment_item(item_id: int, body: s.CommentIn, db: DB, me: Me):
+    c = talk.add_comment(db, item_id, me, body.text)
+    ev.item_comment(db, production_svc.to_out(db, production_svc.get(db, item_id)), me, c)
+    return c
+
+
+@router.delete("/item-comments/{comment_id}", status_code=204, tags=["produção"])
+def delete_item_comment(comment_id: int, db: DB, me: Me):
+    talk.delete_comment(db, comment_id, me)

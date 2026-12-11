@@ -160,6 +160,7 @@ input[type="color"] { padding: 2px; height: 42px; }
 .list > li:last-child { border-bottom: 0; }
 .list .grow { flex: 1; min-width: 0; }
 .list .title { overflow: hidden; text-overflow: ellipsis; }
+.list .talk-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 20px; }
 th { font-family: var(--font-pixel); font-size: 8px; color: var(--ink-dim); text-align: left; padding: 8px 6px; border-bottom: var(--px) solid #000; white-space: nowrap; }

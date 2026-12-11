@@ -253,6 +253,8 @@ class ItemPatch(BaseModel):
     director_id: int | None = None
     priority: Priority | None = None
     due_date: date | None = None
+    published_url: str | None = Field(default=None, max_length=300)
+    published_at: date | None = None
 
 
 class BlockIn(BaseModel):
@@ -279,8 +281,15 @@ class ItemOut(ORM):
     stage_entered_at: datetime
     created_at: datetime
     completed_at: datetime | None
+    published_url: str = ""
+    published_at: date | None = None
+    comments: int = 0
     alerts: list[dict] = Field(default_factory=list)
     can_edit: bool = False
+
+
+class CommentIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
 
 
 class AdvanceOut(BaseModel):

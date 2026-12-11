@@ -75,6 +75,14 @@ class ItemRepo(Repository[m.ProductionItem]):
     model = m.ProductionItem
 
 
+class ItemCommentRepo(Repository[m.ItemComment]):
+    model = m.ItemComment
+
+
+class ItemHistoryRepo(Repository[m.ItemHistory]):
+    model = m.ItemHistory
+
+
 class TaskRepo(Repository[m.Task]):
     model = m.Task
 
@@ -105,6 +113,8 @@ __all__ = [
     "ChannelRepo",
     "DirectorRepo",
     "FinanceRepo",
+    "ItemCommentRepo",
+    "ItemHistoryRepo",
     "ItemRepo",
     "MetricRepo",
     "NoteRepo",

@@ -49,6 +49,7 @@ _T = {
     "item_blocked": ("Item bloqueado", "times", ("time", "pessoa"), True, "Um item é bloqueado"),
     "item_unblocked": ("Item desbloqueado", "times", ("time", "pessoa"), True, "Um item é desbloqueado"),
     "item_deleted": ("Item excluído", "times", ("time", "pessoa"), True, "Um item é excluído"),
+    "item_comment": ("Comentário em item", "times", ("time", "pessoa"), True, "Alguém comenta num item de um time seu ou atribuído a você"),
     # ---- tarefas (times)
     "task_created": ("Nova tarefa no time", "times", ("time",), True, "Alguém cria uma tarefa num time seu"),
     "task_updated": ("Tarefa editada", "times", ("time", "pessoa"), False, "Uma tarefa de um time seu é editada"),

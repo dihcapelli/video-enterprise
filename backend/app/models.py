@@ -157,6 +157,35 @@ class ProductionItem(Base):
     stage_entered_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Depois de publicado: link do conteúdo no ar e a data em que foi ao ar.
+    published_url: Mapped[str] = mapped_column(String(300), default="")
+    published_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class ItemComment(Base):
+    """Comentário num item de produção: conversa do time que fica no próprio card."""
+
+    __tablename__ = "item_comments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("production_items.id", ondelete="CASCADE"), index=True)
+    director_id: Mapped[int | None] = mapped_column(ForeignKey("directors.id", ondelete="SET NULL"), nullable=True)
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class ItemHistory(Base):
+    """Linha do tempo de um item: criado, etapa concluída, retrabalho, movido, finalizado, reaberto."""
+
+    __tablename__ = "item_history"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("production_items.id", ondelete="CASCADE"), index=True)
+    action: Mapped[str] = mapped_column(String(20))
+    from_stage: Mapped[str] = mapped_column(String(120), default="")  # nomes: a etapa pode ser apagada depois
+    to_stage: Mapped[str] = mapped_column(String(120), default="")
+    director_id: Mapped[int | None] = mapped_column(ForeignKey("directors.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
 class Task(Base):

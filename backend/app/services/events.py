@@ -46,8 +46,17 @@ def item_assigned(session: Session, it: dict, actor: int | None) -> None:
                link=f"#/production/{it['channel_id']}", ref=f"item:{it['id']}:assign")
 
 
+def item_comment(session: Session, it: dict, actor: int, comment: dict) -> None:
+    ch = channel_name(session, it["channel_id"])
+    text = comment["text"]
+    notif.emit(session, "item_comment", f'{name(session, actor)} comentou em "{it["title"]}"' + (f" · {ch}" if ch else ""),
+               actor=actor, channel_id=it["channel_id"], to=[it.get("director_id")],
+               body=text if len(text) <= 200 else text[:199] + "…",
+               link=f"#/production/{it['channel_id']}", ref=f"item:{it['id']}:comment:{comment['id']}")
+
+
 ITEM_FIELDS = {"title": "título", "description": "briefing", "priority": "prioridade", "due_date": "prazo",
-               "platform_id": "plataforma"}
+               "platform_id": "plataforma", "published_url": "link publicado", "published_at": "data em que foi ao ar"}
 
 
 def changed_fields(before: dict, after: dict, labels: dict[str, str]) -> list[str]:

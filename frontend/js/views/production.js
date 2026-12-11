@@ -1,6 +1,6 @@
 // Dimensão de Produção: quadro kanban por canal/perfil sobre o pipeline efetivo.
 import { api } from "../api.js";
-import { LABELS, alertDot, confirmBox, esc, fmtDate, fmtDateTime, formModal, modal, pfChip, prioBadge, statusBadge, toastErr } from "../ui.js";
+import { LABELS, alertDot, confirmBox, esc, fmtDate, fmtDateTime, formModal, modal, pfChip, prioBadge, statusBadge, toast, toastErr } from "../ui.js";
 import { advanceItem, alertsList, directorOptions, itemAlertsHtml, lockBadge, toggleBlock, worstLevel } from "./shared.js";
 
 function itemForm(ctx, it = {}, platforms = []) {
@@ -13,7 +13,60 @@ function itemForm(ctx, it = {}, platforms = []) {
     { name: "priority", label: "Prioridade", type: "select", value: it.priority || "medium", options: Object.entries(LABELS.priority) },
     { name: "due_date", label: "Prazo de publicação", type: "date", value: it.due_date },
     { name: "description", label: "Notas / briefing", type: "textarea", value: it.description },
+    // Depois de publicado (só na edição): link do conteúdo no ar e a data em que foi ao ar.
+    ...(it.id ? [
+      { name: "published_url", label: "Link publicado", value: it.published_url, placeholder: "https://...", emptyAs: "", full: true },
+      { name: "published_at", label: "Foi ao ar em", type: "date", value: it.published_at },
+    ] : []),
   ];
+}
+
+const talkBtn = (it) => `<button class="btn sm ${it.comments ? "gold" : "ghost"}" data-talk="${it.id}"
+  title="Comentários e histórico" aria-label="Comentários e histórico (${it.comments || 0})">💬 ${it.comments || 0}</button>`;
+
+/** Conversa do time e linha do tempo do item. Todo diretor comenta; só o autor apaga o próprio comentário. */
+async function talkModal(it) {
+  let data = await api.get(`/items/${it.id}/thread`);
+  const html = () => `
+    <h3 style="margin-top:0">COMENTÁRIOS</h3>
+    ${data.comments.length ? `<ul class="list">${data.comments.map((c) => `<li>
+      <div class="grow"><small>${esc(c.author)} · ${fmtDateTime(c.created_at)}</small>
+        <div class="talk-text">${esc(c.text)}</div></div>
+      ${c.can_delete ? `<button class="btn sm ghost" data-del-comment="${c.id}" aria-label="Apagar comentário">X</button>` : ""}
+    </li>`).join("")}</ul>` : `<p class="empty" style="padding:8px">Nenhum comentário ainda.</p>`}
+    <div class="field"><label for="talk_text">Novo comentário</label>
+      <textarea id="talk_text" maxlength="1000" placeholder="Escreva para o time..."></textarea></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn primary" data-send-comment>Comentar</button></div>
+    <h3>HISTÓRICO</h3>
+    ${data.history.length ? `<ul class="list">${data.history.map((h) => `<li><div class="grow">
+      <small>${fmtDateTime(h.created_at)} · ${esc(h.author)} ${esc(h.label)}</small>
+      ${h.from_stage || h.to_stage ? `<div class="dim">${esc(h.from_stage || "—")} → ${esc(h.to_stage || "concluído")}</div>` : ""}
+    </div></li>`).join("")}</ul>` : `<p class="empty" style="padding:8px">Sem registros (itens criados antes do histórico).</p>`}`;
+  let changed = false;
+  await modal({
+    title: it.title, body: `<div data-talk-body>${html()}</div>`,
+    actions: [{ label: "Fechar", cls: "ghost", value: true }],
+    onMount: (root) => {
+      const box = root.querySelector("[data-talk-body]");
+      const refresh = async () => { data = await api.get(`/items/${it.id}/thread`); box.innerHTML = html(); changed = true; };
+      box.addEventListener("click", async (e) => {
+        try {
+          if (e.target.closest("[data-send-comment]")) {
+            const text = box.querySelector("#talk_text").value.trim();
+            if (!text) throw new Error("Escreva o comentário.");
+            await api.post(`/items/${it.id}/comments`, { text });
+            await refresh();
+            toast("Comentário enviado!", "xp");
+          } else if (e.target.closest("[data-del-comment]")) {
+            if (!(await confirmBox("Apagar este comentário?", "Apagar"))) return;
+            await api.del(`/item-comments/${e.target.closest("[data-del-comment]").dataset.delComment}`);
+            await refresh();
+          }
+        } catch (err) { toastErr(err); }
+      });
+    },
+  });
+  return changed;
 }
 
 // Arrastar (HTML5 drag-and-drop) só existe com mouse; no toque usa-se o botão ⇄.
@@ -29,12 +82,13 @@ function card(it, ctx, isFirst, platforms) {
       <small>${it.director_id ? esc(ctx.directorName(it.director_id)) : "sem resp."}</small>
       ${it.due_date ? `<small>· ${fmtDate(it.due_date)}</small>` : ""}</div>
     ${itemAlertsHtml(it.alerts)}
-    ${ro ? `<div class="card-actions">${lockBadge()}</div>` : `<div class="card-actions">
+    ${ro ? `<div class="card-actions">${talkBtn(it)} ${lockBadge()}</div>` : `<div class="card-actions">
       <button class="btn sm primary" data-adv="${it.id}" ${it.blocked ? "disabled" : ""} title="Concluir etapa e avançar">▶ Concluir</button>
       ${isFirst ? "" : `<button class="btn sm" data-back="${it.id}" title="Voltar etapa (retrabalho)">◀</button>`}
       <button class="btn sm" data-move="${it.id}" title="Mover para outra etapa (sem XP)">⇄</button>
       <button class="btn sm ${it.blocked ? "gold" : ""}" data-block="${it.id}">${it.blocked ? "Desbloquear" : "Bloquear"}</button>
       <button class="btn sm ghost" data-edit="${it.id}" aria-label="Editar">✎</button>
+      ${talkBtn(it)}
     </div>`}
   </article>`;
 }
@@ -105,8 +159,11 @@ export async function render(el, params, ctx) {
         <section class="panel"><h2>AVISOS DE PRODUÇÃO (TODOS OS CANAIS)</h2>${alertsList(prodAlerts)}</section>
         <section class="panel"><h2>CONCLUÍDOS RECENTES</h2>
           ${b.done.length ? `<ul class="list">${b.done.slice().reverse().map((it) => `<li><span class="up pixel">✓</span>
-            <div class="grow"><div class="title">${esc(it.title)}</div><small>${fmtDateTime(it.completed_at)}</small></div>
-            ${it.can_edit === false ? "" : `<button class="btn sm" data-back="${it.id}" title="Reabrir">↺</button>`}</li>`).join("")}</ul>`
+            <div class="grow"><div class="title">${esc(it.title)}</div><small>${it.published_at ? `No ar em ${fmtDate(it.published_at)}` : fmtDateTime(it.completed_at)}</small></div>
+            ${it.published_url ? `<a class="btn sm" href="${esc(it.published_url)}" target="_blank" rel="noopener noreferrer" title="Abrir o conteúdo publicado">▶ Ver</a>` : ""}
+            ${talkBtn(it)}
+            ${it.can_edit === false ? "" : `<button class="btn sm ghost" data-edit="${it.id}" aria-label="Editar">✎</button>
+              <button class="btn sm" data-back="${it.id}" title="Reabrir">↺</button>`}</li>`).join("")}</ul>`
             : `<p class="empty">Nada publicado ainda neste canal.</p>`}
         </section>
       </div>`;
@@ -157,6 +214,8 @@ export async function render(el, params, ctx) {
           actions: [...el._stages.map((st, i) => ({ label: `${i + 1}. ${st.name}`, cls: st.id === it.stage_id ? "gold" : "", value: st.id })),
             { label: "Cancelar", cls: "ghost", value: false }] });
         if (stageId && stageId !== it.stage_id) { await api.post(`/items/${it.id}/move`, { stage_id: stageId }); load(); }
+      } else if (t.closest("[data-talk]")) {
+        if (await talkModal(find(t.closest("[data-talk]").dataset.talk))) load();
       } else if (t.closest("[data-block]")) {
         if (await toggleBlock(find(t.closest("[data-block]").dataset.block))) load();
       } else if (t.closest("[data-edit]")) {

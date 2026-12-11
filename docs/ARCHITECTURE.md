@@ -64,7 +64,7 @@ frontend/
 | `pipelines` / `pipeline_stages` | um `is_default` + específicos; etapa tem `sla_days` e `xp_reward` |
 | `channels` | canal/perfil: plataforma, nicho, status, prioridade, tags, responsável; `pipeline_id` nulo = usa o padrão |
 | `channel_platforms` | plataformas de um time (youtube, tiktok...): handle, URL, status, ordem |
-| `production_items` | conteúdo percorrendo o pipeline: etapa atual, prazo, bloqueio, `stage_entered_at` |
+| `production_items` | conteúdo percorrendo o pipeline: etapa atual, prazo, bloqueio, `stage_entered_at`, `published_url` e `published_at` (preenchida sozinha ao finalizar) |
 | `tasks` | tarefas por módulo (produção, financeiro, marketing, dados, operações) com XP próprio ou padrão |
 | `finance_entries` | receitas/despesas por data, categoria e canal |
 | `notes` | quadro de notas por módulo |
@@ -72,6 +72,8 @@ frontend/
 | `snapshots` / `snapshot_values` | Foto do Dia X: (data, escopo) único; escopo = global, time ou time+plataforma |
 | `agents` | robôs/agentes: tipo, execução (llm, builtin, webhook, script, manual), config JSON (sem segredos), gatilho manual/intervalo, destino do resultado, escopo time/plataforma |
 | `agent_runs` | histórico de execuções (entrada, saída, erro, duração, `steps` = log JSON dos passos do trabalhador); mantém as 200 últimas por agente |
+| `item_comments` | conversa de um item de produção (autor, texto até 1000 caracteres); some junto com o item |
+| `item_history` | linha do tempo do item: criado, etapa concluída, retrabalho, movido, finalizado, reaberto (guarda os nomes das etapas) |
 | `notifications` | correio do diretor: tipo, categoria (`times`/`voce`/`geral`), título, corpo, link, autor, `ref` + `count` (agrupamento), `read_at`; guarda os 400 mais recentes por diretor |
 | `notification_prefs` | (diretor, tipo) → ligado/desligado |
 | `app_settings` | XP padrão, curva de level, limites de alerta, moeda |
