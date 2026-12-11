@@ -200,7 +200,7 @@ def test_room_and_finance(client):
     s = client.get("/api/finance/summary").json()
     assert s["balance"] == 379.5
     room = client.get(f"/api/directors/{d['id']}/room").json()
-    assert {m["key"] for m in room["modules"]} >= {"finance", "marketing", "data", "ops", "production"}
+    assert {m["key"] for m in room["modules"]} >= {"finance", "marketing", "data", "ops", "production", "ideas"}
     assert any(a["type"] == "no_production" for a in room["alerts"])
     ov = client.get("/api/kpis/overview").json()
     assert ov["production"]["channels_active"] == 1

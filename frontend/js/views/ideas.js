@@ -121,9 +121,9 @@ export async function render(el, params, ctx) {
   const paint = () => {
     const html = { ideas: ideaHtml, outliers: outlierHtml, insights: insightHtml }[tab];
     el.innerHTML = `
-      <div class="page-head"><h1>IDEIAS</h1>
-        <div class="row"><a class="btn ghost" href="#/production">Produção</a>
-          <button class="btn primary" data-new>${{ ideas: "+ Nova ideia", outliers: "+ Outlier", insights: "+ Insight" }[tab]}</button></div></div>
+      <div class="crumbs"><a href="#/room">SALA DO DIRETOR</a> › IDEIAS & RADAR</div>
+      <div class="page-head"><h1><i class="ico" data-ico="bulb" style="width:28px;height:28px"></i> IDEIAS & RADAR</h1>
+        <div class="row"><button class="btn primary" data-new>${{ ideas: "+ Nova ideia", outliers: "+ Outlier", insights: "+ Insight" }[tab]}</button></div></div>
       <nav class="channel-tabs" aria-label="Seções">${Object.entries(TABS).map(([k, l]) => `<a class="btn sm ${k === tab ? "active" : ""}" href="#/ideas/${k}">${l}</a>`).join("")}</nav>
       <p class="dim">${{
         ideas: "Guarde ideias para depois. As que a Sala de Pesquisa sugere e vocês não escolhem também caem aqui. \"Virar item\" cria o card no quadro do canal.",

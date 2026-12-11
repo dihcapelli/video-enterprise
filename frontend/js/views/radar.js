@@ -87,7 +87,7 @@ export async function render(el, params, ctx) {
   const load = async () => {
     const data = await api.get("/radar/channels", f);
     el.innerHTML = `
-      <div class="crumbs"><a href="#/ideas/outliers">IDEIAS › RADAR · OUTLIERS</a> › CANAIS ANALISADOS</div>
+      <div class="crumbs"><a href="#/room">SALA DO DIRETOR</a> › <a href="#/ideas/outliers">IDEIAS & RADAR</a> › CANAIS ANALISADOS</div>
       <div class="page-head"><h1>📡 CANAIS DO RADAR</h1><a class="btn ghost" href="#/ideas/outliers">Pesquisas e outliers</a></div>
       <p class="dim">Notas de 0 a 100 só com dados lidos do YouTube: crescimento, desempenho (3º melhor vídeo recente), recorrência
         e maturidade. Sem dado, a nota fica em branco e o peso vai para as outras.${f.search_id ? ` Mostrando a pesquisa #${esc(f.search_id)}.` : ""}</p>
@@ -110,7 +110,7 @@ export async function render(el, params, ctx) {
         <div class="row between"><small>${data.total} canais · página ${data.page} de ${data.pages}</small><div class="row" style="gap:4px">
           <button class="btn sm" data-page="${data.page - 1}" ${data.page <= 1 ? "disabled" : ""}>◀</button>
           <button class="btn sm" data-page="${data.page + 1}" ${data.page >= data.pages ? "disabled" : ""}>▶</button></div></div>`
-        : `<p class="empty">Nenhum canal analisado com esses filtros. Rode uma pesquisa em Ideias → 📡 Radar · Outliers.</p>`}</section>`;
+        : `<p class="empty">Nenhum canal analisado com esses filtros. Rode uma pesquisa em Ideias & Radar → 📡 Radar · Outliers.</p>`}</section>`;
   };
   await load();
   el.addEventListener("change", (e) => {
@@ -133,7 +133,7 @@ async function renderChannel(el, id, ctx) {
     const vids = c.videos;
     const med = c.metrics?.mediana;
     el.innerHTML = `
-      <div class="crumbs"><a href="#/ideas/outliers">IDEIAS › RADAR · OUTLIERS</a> › <a href="#/radar">CANAIS</a> › ${esc(c.title).toUpperCase()}</div>
+      <div class="crumbs"><a href="#/room">SALA DO DIRETOR</a> › <a href="#/ideas/outliers">IDEIAS & RADAR</a> › <a href="#/radar">CANAIS</a> › ${esc(c.title).toUpperCase()}</div>
       <div class="page-head"><h1>${esc(c.title)}</h1>
         <div class="row"><a class="btn ghost" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">▶ YouTube</a>
           <button class="btn ${c.favorite ? "gold" : ""}" data-fav>★ ${c.favorite ? "Favorito" : "Favoritar"}</button>

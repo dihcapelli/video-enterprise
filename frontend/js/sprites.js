@@ -52,6 +52,8 @@ const ICONS = {
               ".KBBBBBBK.", ".KBKKKKBK.", ".KBKYYKBK.", ".KBKYYKBK.", "KKKKKKKKKK"],
   mail:  ["..........", "KKKKKKKKKK", "KKWWWWWWKK", "KWKWWWWKWK", "KWWKWWKWWK",
           "KWWWKKWWWK", "KWWWWWWWWK", "KWWWWWWRRK", "KKKKKKKKKK", ".........."],
+  bulb:  ["...KKKK...", "..KYYYYK..", ".KYYWYYYK.", ".KYWYYYYK.", ".KYYYYYYK.",
+          "..KYYYYK..", "...KYYK...", "...KAAK...", "...KAAK...", "....KK...."],
   camera:["..........", "...KKK....", "KKKKKKKKKK", "KAAKKKKAAK", "KAAKBBKAAK",
           "KAKBWBBKAK", "KAAKBBKAAK", "KAAAKKAAAK", "KKKKKKKKKK", ".........."],
 };
