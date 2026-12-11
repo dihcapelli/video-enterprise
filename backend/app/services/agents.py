@@ -147,9 +147,28 @@ def _cfg(agent: Agent) -> dict:
     return {**DEFAULT_CONFIG.get(agent.runner, {}), **data}
 
 
+WEBHOOK_ENV_PREFIX = "WEBHOOK_"
+
+
+def webhook_env_allowed(name: str) -> bool:
+    """Variáveis que um webhook pode usar: as que começam com WEBHOOK_ ou as listadas em WEBHOOK_ENV_ALLOW.
+
+    Sem esta lista, qualquer diretor poderia montar um webhook que envia STUDIO_SECRET (forja o login
+    de todos), DATABASE_URL (senha do banco) ou as chaves de IA para um endereço dele.
+    """
+    extras = {n.strip() for n in os.getenv("WEBHOOK_ENV_ALLOW", "").split(",") if n.strip()}
+    return name.startswith(WEBHOOK_ENV_PREFIX) or name in extras
+
+
 def _env(text: str) -> str:
-    """Substitui ${NOME} por variáveis de ambiente (segredos ficam fora do banco)."""
-    return re.sub(r"\$\{([A-Z0-9_]+)\}", lambda m: os.getenv(m.group(1), ""), text or "")
+    """Substitui ${NOME} por variáveis de ambiente permitidas (segredos ficam fora do banco)."""
+    def troca(m: re.Match) -> str:
+        name = m.group(1)
+        if not webhook_env_allowed(name):
+            raise Invalid(f"Variável ${{{name}}} não liberada para webhooks. Use um nome que comece com "
+                          f"{WEBHOOK_ENV_PREFIX} ou inclua-a em WEBHOOK_ENV_ALLOW no .env.")
+        return os.getenv(name, "")
+    return re.sub(r"\$\{([A-Z0-9_]+)\}", troca, text or "")
 
 
 def render(template: str, ctx: dict) -> str:

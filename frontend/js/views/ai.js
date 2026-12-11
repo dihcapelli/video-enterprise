@@ -116,7 +116,8 @@ function envHtml(meta) {
     <div class="env-row"><span>Scripts locais</span><span class="${meta.scripts_enabled ? "up" : "dim"}">${meta.scripts_enabled ? "permitidos" : "desligados"}</span></div>
     <div class="env-row"><span>Agendador</span><span class="${meta.scheduler ? "up" : "dim"}">${meta.scheduler ? "ligado" : "desligado"}</span></div>
     <p class="dim" style="font-size:16px;margin:8px 0 0">Chaves e tokens ficam em variáveis de ambiente, nunca no banco.
-      Agentes de IA também funcionam após <code>ant auth login</code>. Scripts: inicie com <code>ALLOW_SCRIPT_AGENTS=1</code>.</p>`;
+      Agentes de IA também funcionam após <code>ant auth login</code>. Scripts: inicie com <code>ALLOW_SCRIPT_AGENTS=1</code>.
+      Webhooks só leem variáveis que começam com <code>WEBHOOK_</code> (ou listadas em <code>WEBHOOK_ENV_ALLOW</code>).</p>`;
 }
 
 function runsHtml(runs, withAgent = false) {
@@ -210,10 +211,10 @@ function configHtml(runner, cfg, meta) {
     ${field("Ação", sel("cfg.action", cfg.action, Object.entries(meta.builtin_actions)), true)}
     ${field("Backups a manter (só para backup)", inp("cfg.keep_backups", cfg.keep_backups ?? 10, `type="number" min="1"`))}`;
   if (runner === "webhook") return `
-    ${field("URL (aceita ${VARIAVEL} de ambiente)", inp("cfg.url", cfg.url, `placeholder="https://..."`), true)}
+    ${field("URL (aceita ${WEBHOOK_...} de ambiente)", inp("cfg.url", cfg.url, `placeholder="https://..."`), true)}
     ${field("Método", sel("cfg.method", cfg.method || "POST", ["POST", "PUT", "PATCH", "GET", "DELETE"].map((m) => [m, m])))}
     ${field("Tempo limite (s)", inp("cfg.timeout", cfg.timeout ?? 30, `type="number" min="1" max="600"`))}
-    ${field("Cabeçalhos (JSON; valores aceitam ${VARIAVEL})", txt("cfg.headers", JSON.stringify(cfg.headers || {}, null, 2), `style="min-height:70px"`), true)}
+    ${field("Cabeçalhos (JSON; valores aceitam ${WEBHOOK_...})", txt("cfg.headers", JSON.stringify(cfg.headers || {}, null, 2), `style="min-height:70px"`), true)}
     ${field("Corpo (vazio = JSON com todo o contexto)", txt("cfg.body_template", cfg.body_template, `data-var-target style="min-height:110px"`), true)}
     <div class="field" style="grid-column:1/-1">${vars}</div>`;
   if (runner === "script") return `

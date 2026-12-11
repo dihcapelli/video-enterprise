@@ -99,7 +99,7 @@ Menu **TI & IA** → **+ Novo agente** → escolha um modelo pronto (gerador de 
 |---|---|
 | IA (Claude) | Chama a API da Anthropic com instruções de sistema e um modelo de prompt com variáveis (`{{canal}}`, `{{plataforma}}`, `{{itens}}`, `{{kpis}}`, `{{input}}`...) |
 | Ação interna | Roda offline: relatório de KPIs, resumo de avisos, resumo de produção, backup do banco (`data/backups`) |
-| Webhook | Envia o contexto para uma URL (n8n, Make, Zapier, outro provedor de IA). Tokens via `${VARIAVEL}` de ambiente |
+| Webhook | Envia o contexto para uma URL (n8n, Make, Zapier, outro provedor de IA). Tokens via `${WEBHOOK_NOME}` de ambiente (só variáveis com o prefixo `WEBHOOK_` ou listadas em `WEBHOOK_ENV_ALLOW`) |
 | Script | Executa um arquivo de `agents/scripts` (Python ou outro), recebendo a entrada no stdin e o contexto em `STUDIO_CONTEXT` |
 | Manual | Procedimento/checklist registrado como execução |
 
