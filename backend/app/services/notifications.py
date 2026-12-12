@@ -49,6 +49,8 @@ _T = {
     "item_blocked": ("Item bloqueado", "times", ("time", "pessoa"), True, "Um item é bloqueado"),
     "item_unblocked": ("Item desbloqueado", "times", ("time", "pessoa"), True, "Um item é desbloqueado"),
     "item_deleted": ("Item excluído", "times", ("time", "pessoa"), True, "Um item é excluído"),
+    "video_highlight": ("Vídeo em destaque", "times", ("time",), True, "Um vídeo publicado passa de 5× a mediana do canal no YouTube"),
+    "item_comment": ("Comentário em item", "times", ("time", "pessoa"), True, "Alguém comenta num item de um time seu ou atribuído a você"),
     # ---- tarefas (times)
     "task_created": ("Nova tarefa no time", "times", ("time",), True, "Alguém cria uma tarefa num time seu"),
     "task_updated": ("Tarefa editada", "times", ("time", "pessoa"), False, "Uma tarefa de um time seu é editada"),
@@ -65,6 +67,7 @@ _T = {
     "agent_created": ("Novo agente no time", "times", ("time",), True, "Um agente/automação é criado num time seu"),
     "agent_failed": ("Agente com erro", "times", ("time", "pessoa"), True, "Uma execução de agente termina em erro (inclusive agendada)"),
     # ---- para você
+    "stage_ai_ready": ("Versão da IA pronta", "voce", ("pessoa",), True, "O agente de uma etapa termina (ou falha) a versão que você pediu"),
     "item_assigned": ("Item atribuído a você", "voce", ("pessoa",), True, "Você vira responsável por um item"),
     "task_assigned": ("Tarefa atribuída a você", "voce", ("pessoa",), True, "Você vira responsável por uma tarefa"),
     "direct_message": ("Mensagem direta", "voce", ("pessoa",), True, "Um diretor te envia uma mensagem pelas caixas de correio do escritório"),
@@ -145,6 +148,9 @@ def emit(session: Session, type_: str, title: str, *, actor: int | None = None, 
         for did in who:
             _prune(session, did)
         session.commit()
+        from . import push as push_svc
+
+        push_svc.notify(session, who, type_, title, body, link, ref)
         return len(who)
     except Exception:  # noqa: BLE001 - aviso nunca derruba a ação
         session.rollback()
@@ -175,6 +181,9 @@ def send_message(session: Session, sender: int, to: int, text: str) -> dict:
         body=text, link="#/mail", actor_id=sender)
     _prune(session, to)
     session.commit()
+    from . import push as push_svc
+
+    push_svc.notify(session, {to}, "direct_message", f"{me.name}: {text}", "", "#/mail")
     return {"delivered": True, "to": target.name}
 
 

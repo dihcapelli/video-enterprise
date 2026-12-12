@@ -1,6 +1,6 @@
 // Ajustes: XP por tarefa, curva de level, limites de alerta e conexão com a API.
 import { api, session } from "../api.js";
-import { esc, formHtml, readForm, toast, toastErr } from "../ui.js";
+import { esc, fmtDateTime, formHtml, modal, readForm, toast, toastErr } from "../ui.js";
 
 export async function render(el, _p, ctx) {
   const s = await api.get("/settings");
@@ -25,13 +25,14 @@ export async function render(el, _p, ctx) {
       <section class="panel"><h2>CURVA DE LEVEL</h2><div class="table-wrap" id="curve"></div></section>
       <section class="panel"><h2>MINHA SENHA</h2>
         <p class="dim" style="font-size:18px">A senha tranca a sua sala. Ao trocar, as sessões abertas em outros aparelhos saem.</p>
-        <form id="pwd" class="form-grid" onsubmit="return false">
+        <form id="pwd" class="form-grid" data-nosubmit>
           <div class="field"><label for="pw-cur">Senha atual</label><input id="pw-cur" name="current" type="password" autocomplete="current-password"></div>
           <div class="field"><label for="pw-new">Nova senha (mín. 4)</label><input id="pw-new" name="new" type="password" autocomplete="new-password"></div>
           <div class="field"><label for="pw-conf">Repita a nova</label><input id="pw-conf" name="confirm" type="password" autocomplete="new-password"></div>
         </form>
         <button class="btn primary" data-pwd>Trocar senha</button>
       </section>
+      <section class="panel" id="push"><h2>AVISOS NO CELULAR</h2><p class="empty pixel">Carregando...</p></section>
       <section class="panel"><h2>CONEXÃO (APP / DOMÍNIO)</h2>
         <p class="dim" style="font-size:18px">Deixe vazio para usar o mesmo servidor. Num app mobile, aponte para o seu domínio (ex.: https://studio.seudominio.com).</p>
         <div class="field"><label for="apibase">URL base da API</label>
@@ -48,6 +49,8 @@ export async function render(el, _p, ctx) {
       <small class="dim">* nº de tarefas com XP padrão para alcançar o level.</small>`;
   };
   await loadCurve();
+  const push = pushPanel(el.querySelector("#push"));
+  await push.draw();
 
   el.addEventListener("click", async (e) => {
     try {
@@ -65,6 +68,7 @@ export async function render(el, _p, ctx) {
         el.querySelector("#pwd").reset();
         toast("Senha trocada!", "xp");
       }
+      if (await push.click(e)) return;
       if (e.target.closest("[data-api]")) {
         const v = el.querySelector("#apibase").value.trim();
         v ? localStorage.setItem("studio.apiBase", v) : localStorage.removeItem("studio.apiBase");
@@ -72,4 +76,135 @@ export async function render(el, _p, ctx) {
       }
     } catch (err) { toastErr(err); }
   });
+}
+
+
+// ---------------------------------------------------------------- avisos no celular (web push)
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const standalone = () => window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true;
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+function deviceName() {
+  const ua = navigator.userAgent;
+  const os = /android/i.test(ua) ? "Android" : isIOS() ? (/ipad/i.test(ua) ? "iPad" : "iPhone")
+    : /windows/i.test(ua) ? "Windows" : /mac os/i.test(ua) ? "Mac" : /linux/i.test(ua) ? "Linux" : "Aparelho";
+  const br = /edg\//i.test(ua) ? "Edge" : /firefox|fxios/i.test(ua) ? "Firefox" : /samsungbrowser/i.test(ua) ? "Samsung"
+    : /chrome|crios/i.test(ua) ? "Chrome" : /safari/i.test(ua) ? "Safari" : "";
+  return br ? `${os} · ${br}` : os;
+}
+
+function keyBytes(b64) {
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+async function currentSub() {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+
+function pushPanel(box) {
+  let st = null;
+  let mine = null; // inscrição deste aparelho (endpoint)
+
+  const why = () => {
+    if (!st.configured) return `O servidor ainda não tem as chaves de push. Rode <code>python tools/gerar_chaves_push.py</code>
+      e coloque <code>VAPID_PUBLIC_KEY</code>, <code>VAPID_PRIVATE_KEY</code> e <code>VAPID_SUBJECT</code> nas variáveis do Render (e no .env).`;
+    if (location.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(location.hostname))
+      return "Avisos no celular só funcionam com HTTPS. Abra o Studio pelo endereço do Render.";
+    if (isIOS() && !standalone()) return "No iPhone/iPad (iOS 16.4 ou mais novo): toque em Compartilhar → <b>Adicionar à Tela de Início</b> e abra o Studio pelo ícone. Depois volte aqui.";
+    if (!pushSupported()) return "Este navegador não aceita avisos. No Android use o Chrome; no iPhone, o Studio pela Tela de Início.";
+    if (Notification.permission === "denied") return "As notificações estão bloqueadas para este site. Libere nas configurações do navegador e tente de novo.";
+    return "";
+  };
+
+  const draw = async () => {
+    try {
+      st = await api.get("/push");
+      mine = (await currentSub().catch(() => null))?.endpoint || null;
+    } catch (err) { box.innerHTML = `<h2>AVISOS NO CELULAR</h2><p class="empty">${esc(err.message)}</p>`; return; }
+    const block = why();
+    const here = mine && st.devices.find((d) => mine.endsWith(d.endpoint_tail));
+    const on = st.types.filter((t) => t.mail && t.push).length;
+    box.innerHTML = `<h2>AVISOS NO CELULAR</h2>
+      <p class="dim" style="font-size:18px;margin-top:0">Os avisos do Correio que você escolher chegam como notificação. Tocar nela abre o Studio na tela certa.</p>
+      ${block ? `<p class="empty" style="text-align:left">${block}</p>` : ""}
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        ${here ? `<button class="btn sm ghost" data-push-off>Desativar neste aparelho</button>`
+          : `<button class="btn sm primary" data-push-on ${block ? "disabled" : ""}>Ativar neste aparelho</button>`}
+        <button class="btn sm" data-push-test ${st.configured && st.devices.length ? "" : "disabled"}>Enviar teste</button>
+        <button class="btn sm" data-push-types>Escolher avisos (${on} ligados)</button>
+      </div>
+      ${st.devices.length ? `<ul class="list" style="margin-top:10px">${st.devices.map((d) => `<li>
+        <div class="grow"><div class="title">📱 ${esc(d.device)}${here && here.id === d.id ? ` <span class="badge">este aparelho</span>` : ""}</div>
+          <small class="dim">Ativado ${esc(fmtDateTime(d.created_at))}${d.last_sent_at ? ` · último aviso ${esc(fmtDateTime(d.last_sent_at))}` : ""}</small>
+          ${d.failures ? `<small style="color:var(--red)">⚠ ${d.failures} falha(s): ${esc(d.last_error)}</small>` : ""}</div>
+        <button class="btn sm ghost" data-push-del="${d.id}" aria-label="Desativar ${esc(d.device)}">X</button></li>`).join("")}</ul>`
+        : `<p class="empty" style="margin-top:10px">Nenhum aparelho ativado.</p>`}`;
+  };
+
+  const activate = async () => {
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") throw new Error("Permissão de notificação não concedida.");
+    const reg = await navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready);
+    let sub = await reg.pushManager.getSubscription();
+    const key = keyBytes(st.public_key);
+    if (sub) { // chaves do servidor trocadas: refaz a inscrição
+      const cur = sub.options?.applicationServerKey && new Uint8Array(sub.options.applicationServerKey);
+      if (cur && cur.join() !== key.join()) { await sub.unsubscribe(); sub = null; }
+    }
+    sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const j = sub.toJSON();
+    await api.post("/push/subscribe", { endpoint: j.endpoint, keys: j.keys, device: deviceName() });
+    toast("Avisos ativados neste aparelho!", "xp");
+  };
+
+  const typesModal = () => {
+    const byCat = {};
+    st.types.forEach((t) => (byCat[t.category] ||= { label: t.category_label, list: [] }).list.push(t));
+    return modal({
+      title: "Avisos no celular", wide: true,
+      body: `<p class="dim" style="margin-top:0">Ligue os tipos que devem chegar no celular. Um tipo desligado no Correio não chega aqui também.</p>
+        ${Object.values(byCat).map((g) => `<h3>${esc(g.label).toUpperCase()}</h3>
+        <ul class="list types">${g.list.map((t) => `<li>
+          <label class="switch"><input type="checkbox" data-ptype="${esc(t.key)}" ${t.push ? "checked" : ""} ${t.mail ? "" : "disabled"}><span></span></label>
+          <div class="grow"><div class="title">${esc(t.label)}${t.mail ? "" : ` <span class="badge lock">desligado no Correio</span>`}</div>
+            <small>⚡ ${esc(t.trigger)}</small></div></li>`).join("")}</ul>`).join("")}`,
+      actions: [{ label: "Fechar", cls: "ghost", value: true }],
+      onMount: (m) => m.addEventListener("change", async (e) => {
+        const cb = e.target.closest("[data-ptype]");
+        if (!cb) return;
+        try { st.types = (await api.put("/push/prefs", { prefs: { [cb.dataset.ptype]: cb.checked } })).types; toast("Salvo"); }
+        catch (err) { cb.checked = !cb.checked; toastErr(err); }
+      }),
+    });
+  };
+
+  const click = async (e) => {
+    const t = e.target;
+    if (t.closest("[data-push-on]")) { await activate(); await draw(); return true; }
+    if (t.closest("[data-push-off]")) {
+      const sub = await currentSub();
+      if (sub) { await api.post("/push/unsubscribe", { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+      toast("Avisos desativados neste aparelho"); await draw(); return true;
+    }
+    const del = t.closest("[data-push-del]");
+    if (del) {
+      await api.del(`/push/devices/${del.dataset.pushDel}`);
+      const sub = await currentSub();
+      if (sub && !(await api.get("/push")).devices.some((d) => sub.endpoint.endsWith(d.endpoint_tail))) await sub.unsubscribe();
+      toast("Aparelho desativado"); await draw(); return true;
+    }
+    if (t.closest("[data-push-test]")) {
+      const r = await api.post("/push/test", {});
+      toast(r.failed || r.removed ? `Enviado: ${r.sent} · falhou: ${r.failed} · removidos: ${r.removed}` : `Teste enviado para ${r.sent} aparelho(s)`, r.failed ? "err" : "");
+      await draw(); return true;
+    }
+    if (t.closest("[data-push-types]")) { await typesModal(); await draw(); return true; }
+    return false;
+  };
+
+  return { draw, click };
 }

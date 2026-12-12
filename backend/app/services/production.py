@@ -1,16 +1,18 @@
 """Itens de produção percorrendo o pipeline. Concluir uma etapa concede XP."""
 from __future__ import annotations
 
-from datetime import datetime
+import re
+from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
-from ..models import ProductionItem
+from ..models import PipelineStage, ProductionItem
 from ..models import now as utcnow
 from ..repositories import DirectorRepo, ItemRepo, StageRepo
 from . import alerts as alerts_svc
 from . import channels as channels_svc
 from . import directors as directors_svc
+from . import item_talk
 from . import pipelines as pipelines_svc
 from . import platforms as platforms_svc
 from . import settings as settings_svc
@@ -22,13 +24,23 @@ def _now() -> datetime:
     return utcnow()
 
 
-def to_out(session: Session, item: ProductionItem, cfg: dict | None = None) -> dict:
+_NO_STAGE = object()
+
+
+def to_out(session: Session, item: ProductionItem, cfg: dict | None = None, comments: int | None = None,
+           stage=_NO_STAGE) -> dict:
+    """stage: a etapa já carregada (listas passam de um mapa, para não buscar uma por item)."""
     cfg = cfg or settings_svc.get_all(session)
-    stage = StageRepo(session).get(item.stage_id) if item.stage_id else None
+    if stage is _NO_STAGE:
+        stage = StageRepo(session).get(item.stage_id) if item.stage_id else None
     data = {c: getattr(item, c) for c in (
         "id", "channel_id", "platform_id", "stage_id", "title", "description", "director_id", "priority",
         "due_date", "blocked", "blocked_reason", "status", "stage_entered_at", "created_at",
-        "completed_at")}
+        "completed_at", "published_url", "published_url_short", "published_at", "format")}
+    data["published_url"] = data["published_url"] or ""
+    data["published_url_short"] = data["published_url_short"] or ""
+    data["format"] = data["format"] or ""
+    data["comments"] = comments if comments is not None else item_talk.comment_counts(session, [item.id]).get(item.id, 0)
     data["alerts"] = alerts_svc.item_alerts(item, stage, cfg)
     return data
 
@@ -49,7 +61,10 @@ def list_items(session: Session, channel_id: int | None = None, director_id: int
         order_by=[ProductionItem.due_date.is_(None), ProductionItem.due_date, ProductionItem.id],
     )
     cfg = settings_svc.get_all(session)
-    return [to_out(session, r, cfg) for r in rows]
+    counts = item_talk.comment_counts(session, [r.id for r in rows])
+    stage_ids = {r.stage_id for r in rows if r.stage_id}
+    stages = {s.id: s for s in StageRepo(session).list(PipelineStage.id.in_(stage_ids))} if stage_ids else {}
+    return [to_out(session, r, cfg, counts.get(r.id, 0), stages.get(r.stage_id) if r.stage_id else None) for r in rows]
 
 
 def board(session: Session, channel_id: int) -> dict:
@@ -62,10 +77,15 @@ def board(session: Session, channel_id: int) -> dict:
     for s in p.stages:
         cols.append({
             "stage": {"id": s.id, "name": s.name, "position": s.position,
-                      "sla_days": s.sla_days, "xp_reward": s.xp_reward},
+                      "sla_days": s.sla_days, "xp_reward": s.xp_reward, "agent_id": s.agent_id},
             "items": [i for i in items if (i["stage_id"] or first) == s.id],
         })
+    from . import performance as perf_svc
+
     done = list_items(session, channel_id=channel_id, status="done")[-10:]
+    badges = perf_svc.board_badges(session, channel_id)
+    for d in done:
+        d["performance"] = badges.get(d["id"])
     return {
         "channel": channels_svc.to_out(session, ch),
         "pipeline": {"id": p.id, "name": p.name, "is_default": p.is_default},
@@ -100,11 +120,17 @@ def create(session: Session, data: dict) -> dict:
 def update(session: Session, item_id: int, data: dict, fields_set: set[str]) -> dict:
     it = get(session, item_id)
     changes = {k: v for k, v in data.items() if k in fields_set}
-    for k in ("title", "priority", "description"):
+    for k in ("title", "priority", "description", "format"):
         if k in changes and changes[k] is None:
             changes.pop(k)
     if "platform_id" in changes:
         platforms_svc.check_belongs(session, changes["platform_id"], it.channel_id)
+    for field in ("published_url", "published_url_short"):
+        if field in changes:
+            url = (changes[field] or "").strip()
+            if url and not re.match(r"^https?://\S+$", url):
+                raise Invalid("Link publicado inválido: use o endereço completo (https://...)")
+            changes[field] = url
     ItemRepo(session).update(it, **changes)
     session.commit()
     return to_out(session, it)
@@ -141,6 +167,8 @@ def advance(session: Session, item_id: int, actor_id: int | None) -> dict:
     else:
         it.status = "done"
         it.completed_at = _now()
+        if not it.published_at:
+            it.published_at = date.today()  # dá para corrigir depois na edição do item
     session.commit()
     return {
         "item": to_out(session, it),

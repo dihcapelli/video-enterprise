@@ -81,7 +81,7 @@ def test_manual_and_output_task(client):
     assert tasks[0]["title"].startswith("[Checklist publicação]") and tasks[0]["platform_id"] == t["platforms"][0]["id"]
 
 
-def test_webhook_runner_and_errors(client):
+def test_webhook_runner_and_errors(client, monkeypatch):
     got = {}
 
     class H(BaseHTTPRequestHandler):
@@ -99,18 +99,29 @@ def test_webhook_runner_and_errors(client):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     import os
 
-    os.environ["TEST_HOOK_TOKEN"] = "segredo"
+    os.environ["WEBHOOK_TEST_TOKEN"] = "segredo"
     t = mk_team(client)
     a = client.post("/api/agents", json={
         "name": "Hook", "runner": "webhook", "channel_id": t["id"],
-        "config": {"url": f"http://127.0.0.1:{srv.server_port}/x", "headers": {"X-Token": "${TEST_HOOK_TOKEN}"},
+        "config": {"url": f"http://127.0.0.1:{srv.server_port}/x", "headers": {"X-Token": "${WEBHOOK_TEST_TOKEN}"},
                    "body_template": '{"canal": "{{canal}}", "texto": "{{input}}"}'}}).json()
+    # endereço interno é bloqueado por padrão (SSRF); numa instalação local libera com WEBHOOK_ALLOW_PRIVATE=1
+    monkeypatch.delenv("WEBHOOK_ALLOW_PRIVATE", raising=False)
+    run = client.post(f"/api/agents/{a['id']}/run", json={"input": 'diga "oi"'}).json()
+    assert run["status"] == "error" and "WEBHOOK_ALLOW_PRIVATE" in run["error"] and "body" not in got
+    monkeypatch.setenv("WEBHOOK_ALLOW_PRIVATE", "1")
     run = client.post(f"/api/agents/{a['id']}/run", json={"input": 'diga "oi"'}).json()
     srv.shutdown()
     assert run["status"] == "success", run
     assert got["body"] == {"canal": "Mistérios", "texto": 'diga "oi"'} and got["auth"] == "segredo"
     # segredo não é salvo no banco
     assert "segredo" not in json.dumps(client.get(f"/api/agents/{a['id']}").json())
+    # variável fora da lista (ex.: o segredo do login) não sai pelo webhook
+    os.environ["STUDIO_SECRET_TESTE"] = "nao-vaza"
+    client.patch(f"/api/agents/{a['id']}", json={"config": {"url": f"http://127.0.0.1:{srv.server_port}/x",
+                                                             "headers": {"X-Token": "${STUDIO_SECRET_TESTE}"}}})
+    run = client.post(f"/api/agents/{a['id']}/run", json={}).json()
+    assert run["status"] == "error" and "WEBHOOK_" in run["error"] and "nao-vaza" not in json.dumps(run)
     # URL inválida vira erro registrado (não exceção HTTP)
     client.patch(f"/api/agents/{a['id']}", json={"config": {"url": "ftp://x"}})
     run = client.post(f"/api/agents/{a['id']}/run", json={}).json()

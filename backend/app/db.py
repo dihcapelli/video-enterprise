@@ -81,6 +81,16 @@ ADDED_COLUMNS = [
     ("directors", "appearance", "TEXT"),
     ("directors", "password_hash", "VARCHAR(255)"),
     ("tasks", "created_by", "INTEGER"),
+    ("production_items", "published_url", "VARCHAR(300) NOT NULL DEFAULT ''"),
+    ("production_items", "published_at", "DATE"),
+    ("pipeline_stages", "agent_id", "INTEGER"),
+    ("channels", "briefing", "TEXT NOT NULL DEFAULT '{}'"),
+    ("production_items", "format", "VARCHAR(20) NOT NULL DEFAULT ''"),
+    ("production_items", "published_url_short", "VARCHAR(300) NOT NULL DEFAULT ''"),
+    ("radar_videos", "category", "VARCHAR(5) NOT NULL DEFAULT ''"),
+    ("radar_searches", "min_ratio_short", "FLOAT NOT NULL DEFAULT 10"),
+    ("radar_searches", "ai_check", "BOOLEAN NOT NULL DEFAULT TRUE"),
+    ("notification_prefs", "push", "BOOLEAN"),
 ]
 
 
@@ -93,6 +103,43 @@ def migrate(bind: Engine) -> None:
         for table, column, ddl in ADDED_COLUMNS:
             if table in tables and column not in {c["name"] for c in insp.get_columns(table)}:
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+    create_missing_indexes(bind)
+    if bind.dialect.name == "postgresql":
+        protect_tables(bind)
+
+
+def create_missing_indexes(bind: Engine) -> None:
+    """Cria os índices declarados nos models que ainda não existem (create_all só cria em tabelas novas)."""
+    from sqlalchemy import inspect
+
+    insp = inspect(bind)
+    tables = set(insp.get_table_names())
+    for table in Base.metadata.sorted_tables:
+        if table.name not in tables:
+            continue
+        have = {i["name"] for i in insp.get_indexes(table.name)}
+        cols = {c["name"] for c in insp.get_columns(table.name)}
+        for idx in table.indexes:
+            # só cria se o banco já tem todas as colunas (banco muito antigo: o índice espera, o Studio sobe)
+            if idx.name and idx.name not in have and {c.name for c in idx.columns} <= cols:
+                idx.create(bind, checkfirst=True)
+
+
+def protect_tables(bind: Engine) -> None:
+    """Postgres (Supabase): liga o RLS em toda tabela do schema public que ainda não tem.
+
+    O Studio entra como dono das tabelas e não é afetado; a API do Supabase (chave anon/authenticated)
+    fica sem acesso. Desfazer, se um dia precisar: ALTER TABLE <tabela> DISABLE ROW LEVEL SECURITY.
+    """
+    from sqlalchemy import text
+
+    with bind.begin() as conn:
+        names = conn.execute(text(
+            "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity "
+            "AND pg_get_userbyid(c.relowner) = current_user")).scalars().all()
+        for name in names:
+            conn.execute(text(f'ALTER TABLE public."{name}" ENABLE ROW LEVEL SECURITY'))
 
 
 def init_db(bind: Engine | None = None) -> None:

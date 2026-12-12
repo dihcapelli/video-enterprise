@@ -46,7 +46,7 @@ export async function render(el, params, ctx) {
   const loadNotes = async () => {
     const notes = await api.get("/notes", { module: key });
     notesEl.innerHTML = `<h2>QUADRO DE NOTAS</h2>
-      <form class="stack" id="note-form" onsubmit="return false">
+      <form class="stack" id="note-form" data-nosubmit>
         <textarea name="content" placeholder="Anotação, decisão, link útil..." style="min-height:60px"></textarea>
         <div class="row"><label class="check"><input type="checkbox" name="pinned"> fixar</label><span class="spacer"></span>
           <button class="btn sm primary" data-add-note>Adicionar</button></div>
@@ -95,7 +95,7 @@ export async function render(el, params, ctx) {
     finEl.innerHTML = `
       <section class="panel">
         <div class="panel-title"><h2>RESUMO DO PERÍODO</h2>
-          <form class="row" id="period" onsubmit="return false">
+          <form class="row" id="period" data-nosubmit>
             <input type="date" name="start" value="${period.start}" aria-label="De" style="width:auto">
             <input type="date" name="end" value="${period.end}" aria-label="Até" style="width:auto">
             <button class="btn sm primary" data-entry>+ Lançamento</button>

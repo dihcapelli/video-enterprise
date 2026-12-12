@@ -118,7 +118,12 @@ input, select, textarea {
   width: 100%; font-family: var(--font-body); font-size: 21px; color: var(--ink);
   background: var(--bg); border: var(--px) solid #000; box-shadow: inset 0 0 0 2px var(--line);
   padding: 6px 8px; border-radius: 0;
+  max-width: 100%; /* nomes longos não esticam a caixa além da tela */
 }
+.row > select, .row > input { min-width: 0; }
+.panel-title { flex-wrap: wrap; }
+.panel-title > *, .row > * { min-width: 0; max-width: 100%; }
+select { text-overflow: ellipsis; }
 textarea { min-height: 80px; resize: vertical; }
 input[type="color"] { padding: 2px; height: 42px; }
 .field { margin-bottom: 12px; }
@@ -160,6 +165,7 @@ input[type="color"] { padding: 2px; height: 42px; }
 .list > li:last-child { border-bottom: 0; }
 .list .grow { flex: 1; min-width: 0; }
 .list .title { overflow: hidden; text-overflow: ellipsis; }
+.list .talk-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 20px; }
 th { font-family: var(--font-pixel); font-size: 8px; color: var(--ink-dim); text-align: left; padding: 8px 6px; border-bottom: var(--px) solid #000; white-space: nowrap; }
@@ -220,8 +226,8 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .filters .field { margin: 0; }
 
 /* ---------- pipelines ---------- */
-.stage-row { display: grid; grid-template-columns: 28px 1fr 80px 80px auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 2px dashed #2c3a66; }
-.stage-row input { padding: 3px 6px; font-size: 19px; }
+.stage-row { display: grid; grid-template-columns: 28px 1fr 80px 80px minmax(170px, 260px) auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 2px dashed #2c3a66; }
+.stage-row input, .stage-row select { padding: 3px 6px; font-size: 19px; }
 .stage-n { font-family: var(--font-pixel); font-size: 9px; color: var(--gold); }
 .pipe-flow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 17px; }
 .pipe-flow span { background: var(--bg); padding: 2px 6px; border: 2px solid #000; }
@@ -271,6 +277,7 @@ body.no-nav .bottomnav { display: none; }
   .hud .who .name { display: none; }
   .stage-row { grid-template-columns: 22px 1fr 60px 60px; }
   .stage-row .stage-actions { grid-column: 1 / -1; justify-self: end; }
+  .stage-row select { grid-column: 2 / -1; }
   .menu-grid { grid-template-columns: repeat(2, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

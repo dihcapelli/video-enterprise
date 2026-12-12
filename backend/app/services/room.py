@@ -18,6 +18,8 @@ MODULES = [
      "desc": "Canais/perfis, nichos, tags e status"},
     {"key": "pipelines", "label": "Pipelines", "icon": "flow", "route": "#/pipelines",
      "desc": "Pipeline padrão e específicos"},
+    {"key": "ideas", "label": "Ideias & Radar", "icon": "lupa", "route": "#/ideas",
+     "desc": "Radar, outliers, ideias e insights"},
     {"key": "finance", "label": "Financeiro", "icon": "coin", "route": "#/module/finance",
      "desc": "Receitas, custos e saldo"},
     {"key": "marketing", "label": "Marketing", "icon": "mega", "route": "#/module/marketing",

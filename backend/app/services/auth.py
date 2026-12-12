@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Director
 from ..repositories import DirectorRepo, SettingRepo
-from .errors import Conflict, Invalid, NotFound, Unauthorized
+from .errors import Conflict, Invalid, NotFound, TooManyAttempts, Unauthorized
 
 ITERATIONS = 200_000
 MIN_PASSWORD = 4
@@ -48,16 +48,23 @@ def check_strength(password: str) -> None:
         raise Invalid(f"A senha precisa ter pelo menos {MIN_PASSWORD} caracteres")
 
 
+_SECRET_CACHE: dict[str, bytes] = {}  # por banco: a chave gravada no banco nunca muda depois de criada
+
+
 def _secret(session: Session) -> bytes:
     env = os.getenv("STUDIO_SECRET")
     if env:
         return env.encode()
+    db_key = str(session.get_bind().url)
+    if db_key in _SECRET_CACHE:
+        return _SECRET_CACHE[db_key]
     repo = SettingRepo(session)
     row = repo.get("auth_secret")
     if not row:
         row = repo.create(key="auth_secret", value=secrets.token_hex(32))
         session.commit()
-    return row.value.encode()
+    _SECRET_CACHE[db_key] = row.value.encode()
+    return _SECRET_CACHE[db_key]
 
 
 def _sign(session: Session, director: Director, exp: int) -> str:
@@ -84,14 +91,22 @@ def director_from_token(session: Session, token: str | None) -> int | None:
     return d.id if hmac.compare_digest(sig, _sign(session, d, exp_i)) else None
 
 
+MAX_FAILS = 5  # erros seguidos que trancam a sala
+LOCK_S = 15 * 60  # por quanto tempo (contado a partir do último erro)
+
+
 def _throttle(director_id: int) -> None:
-    """No máximo 5 tentativas erradas por minuto por sala."""
+    """Depois de 5 senhas erradas em 15 minutos, a sala fica trancada por 15 minutos (429).
+
+    Com senha mínima de 4 caracteres, 5 tentativas por minuto ainda permitiam ~7.200 por dia;
+    agora são no máximo ~480 por dia por sala."""
     now = time.time()
     with _lock:
-        recent = [t for t in _failures.get(director_id, []) if now - t < 60]
+        recent = [t for t in _failures.get(director_id, []) if now - t < LOCK_S]
         _failures[director_id] = recent
-        if len(recent) >= 5:
-            raise Unauthorized("Muitas tentativas. Aguarde um minuto e tente de novo.")
+        if len(recent) >= MAX_FAILS:
+            wait = max(1, int((LOCK_S - (now - recent[-1])) // 60) + 1)
+            raise TooManyAttempts(f"Muitas tentativas erradas. A sala fica trancada por {wait} min; tente de novo depois.")
 
 
 def _fail(director_id: int) -> None:

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,6 +23,10 @@ def load_dotenv(path: Path = ROOT_DIR / ".env") -> None:
         key, value = key.strip().removeprefix("export ").strip(), value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
+        elif value.startswith("#"):
+            value = ""  # CHAVE=   # comentário  → vazio
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()  # tira o comentário no fim da linha
         os.environ.setdefault(key, value)
 
 

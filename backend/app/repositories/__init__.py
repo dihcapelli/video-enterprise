@@ -75,6 +75,62 @@ class ItemRepo(Repository[m.ProductionItem]):
     model = m.ProductionItem
 
 
+class ItemCommentRepo(Repository[m.ItemComment]):
+    model = m.ItemComment
+
+
+class ItemHistoryRepo(Repository[m.ItemHistory]):
+    model = m.ItemHistory
+
+
+class StageOutputRepo(Repository[m.StageOutput]):
+    model = m.StageOutput
+
+
+class VideoMetricRepo(Repository[m.VideoMetric]):
+    model = m.VideoMetric
+
+
+class ChannelPerformanceRepo(Repository[m.ChannelPerformance]):
+    model = m.ChannelPerformance
+
+
+class OutlierRepo(Repository[m.Outlier]):
+    model = m.Outlier
+
+
+class IdeaRepo(Repository[m.Idea]):
+    model = m.Idea
+
+
+class InsightRepo(Repository[m.Insight]):
+    model = m.Insight
+
+
+class RadarSearchRepo(Repository[m.RadarSearch]):
+    model = m.RadarSearch
+
+
+class RadarChannelRepo(Repository[m.RadarChannel]):
+    model = m.RadarChannel
+
+
+class RadarVideoRepo(Repository[m.RadarVideo]):
+    model = m.RadarVideo
+
+
+class RadarSnapshotRepo(Repository[m.RadarSnapshot]):
+    model = m.RadarSnapshot
+
+
+class RadarCallRepo(Repository[m.RadarCall]):
+    model = m.RadarCall
+
+
+class RadarNicheRepo(Repository[m.RadarNiche]):
+    model = m.RadarNiche
+
+
 class TaskRepo(Repository[m.Task]):
     model = m.Task
 
@@ -102,12 +158,17 @@ class SettingRepo(Repository[m.AppSetting]):
 __all__ = [
     "AgentRepo",
     "AgentRunRepo",
+    "ChannelPerformanceRepo",
     "ChannelRepo",
     "DirectorRepo",
     "FinanceRepo",
+    "ItemCommentRepo",
+    "ItemHistoryRepo",
     "ItemRepo",
     "MetricRepo",
     "NoteRepo",
+    "StageOutputRepo",
+    "VideoMetricRepo",
     "PipelineRepo",
     "PlatformRepo",
     "Repository",
@@ -125,4 +186,8 @@ class NotificationRepo(Repository[m.Notification]):
 
 class NotificationPrefRepo(Repository[m.NotificationPref]):
     model = m.NotificationPref
+
+
+class PushSubscriptionRepo(Repository[m.PushSubscription]):
+    model = m.PushSubscription
 

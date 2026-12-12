@@ -49,6 +49,20 @@ FIELDS: dict[str, tuple[str, object, type]] = {
     "json_retries": ("LLM_JSON_RETRIES", 2, int),
 }
 PREFIX = "llm_"
+KEY_ENV_PREFIX = "LLM_"
+
+
+def key_env_allowed(name: str) -> bool:
+    """Variáveis que o motor LLM pode ler como chave: LLM_*, a definida no .env (LLM_API_KEY_ENV) ou as de LLM_ENV_ALLOW.
+
+    Sem isso, um diretor poderia apontar a chave para DATABASE_URL ou VAPID_PRIVATE_KEY e mandar o valor
+    para uma URL dele em "Testar conexão" (mesma proteção que os webhooks têm com WEBHOOK_)."""
+    name = (name or "").strip()
+    if not name:
+        return False
+    extras = {n.strip() for n in os.getenv("LLM_ENV_ALLOW", "").split(",") if n.strip()}
+    admin = (os.getenv("LLM_API_KEY_ENV") or "").strip()
+    return bool(name.startswith(KEY_ENV_PREFIX) or name in extras or (admin and name == admin))
 
 
 class LlmError(Invalid):
@@ -112,7 +126,7 @@ def public_config(session: Session) -> dict:
     stored = {s.key[len(PREFIX):] for s in SettingRepo(session).list() if s.key.startswith(PREFIX)}
     return {
         **cfg,
-        "api_key_set": bool(os.getenv(cfg["api_key_env"] or "")),
+        "api_key_set": key_env_allowed(cfg["api_key_env"]) and bool(os.getenv(cfg["api_key_env"] or "")),
         "overridden": sorted(stored & FIELDS.keys()),  # campos salvos pela tela (resto vem do .env)
         "env_names": {k: v[0] for k, v in FIELDS.items()},
         "suggested_local_models": SUGGESTED_LOCAL_MODELS,
@@ -128,6 +142,9 @@ def save_config(session: Session, changes: dict) -> dict:
             raise Invalid("Modo deve ser 'local' ou 'api'")
         if key.endswith("base_url") and value and not str(value).startswith(("http://", "https://")):
             raise Invalid("A URL base deve começar com http:// ou https://")
+        if key == "api_key_env" and value and not key_env_allowed(str(value)):
+            raise Invalid(f"Use uma variável que comece com {KEY_ENV_PREFIX} (ex.: LLM_API_KEY) ou inclua o nome em "
+                          "LLM_ENV_ALLOW no .env. Outras variáveis do servidor não podem ser usadas como chave.")
         text = str(value).strip().lower() if isinstance(value, bool) else str(value).strip()
         row = repo.get(PREFIX + key)
         if row:
@@ -152,11 +169,17 @@ def _target(cfg: dict, mode: str, model: str | None = None) -> tuple[str, str, s
     if mode == "local":
         return cfg["local_base_url"].rstrip("/"), model or cfg["local_model"], ""
     key_env = cfg["api_key_env"] or "LLM_API_KEY"
+    if not key_env_allowed(key_env):  # ajuste antigo salvo pela tela com outra variável: não lê
+        raise LlmError(f"A variável {key_env} não pode ser usada como chave. Escolha uma que comece com {KEY_ENV_PREFIX} "
+                       "em TI & IA → Motor LLM (ou inclua o nome em LLM_ENV_ALLOW no .env).")
     return cfg["api_base_url"].rstrip("/"), model or cfg["api_model"], os.getenv(key_env, "")
 
 
 def _configured(cfg: dict, mode: str) -> bool:
-    base, model, _ = _target(cfg, mode)
+    try:
+        base, model, _ = _target(cfg, mode)
+    except LlmError:
+        return False
     return bool(base and model)
 
 

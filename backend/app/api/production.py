@@ -1,15 +1,18 @@
 """Rotas: canais/perfis, pipelines, itens de produção."""
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks
 
 from .. import schemas as s
 from ..services import channels as channels_svc
 from ..services import events as ev
+from ..services import item_talk as talk
 from ..services import permissions as perm
 from ..services import pipelines as pipelines_svc
 from ..services import platforms as platforms_svc
 from ..services import production as production_svc
+from ..services import performance as perf_svc
+from ..services import stage_ai
 from .deps import DB, Me
 
 router = APIRouter()
@@ -261,6 +264,7 @@ def list_items(db: DB, me: Me, channel_id: int | None = None, director_id: int |
 def create_item(body: s.ItemIn, db: DB, me: Me):
     perm.require_channel(db, me, body.channel_id)
     out = production_svc.create(db, body.model_dump())
+    talk.record(db, out["id"], "created", me, to_stage=ev.stage_name(db, out["stage_id"]))
     ev.item(db, "item_created", out, me, "criou o item", to=[])
     if body.director_id:
         ev.item_assigned(db, out, me)
@@ -268,13 +272,16 @@ def create_item(body: s.ItemIn, db: DB, me: Me):
 
 
 @router.patch("/items/{item_id}", response_model=s.ItemOut, tags=["produção"])
-def update_item(item_id: int, body: s.ItemPatch, db: DB, me: Me):
+def update_item(item_id: int, body: s.ItemPatch, background: BackgroundTasks, db: DB, me: Me):
     perm.require_item(db, me, item_id, body.model_dump(include=body.model_fields_set))
     before = production_svc.to_out(db, production_svc.get(db, item_id))
     out = production_svc.update(db, item_id, body.model_dump(), body.model_fields_set)
     if out["director_id"] != before["director_id"]:
         ev.item_assigned(db, out, me)
     changed = ev.changed_fields(before, out, ev.ITEM_FIELDS)
+    if any(out[k] and out[k] != before[k] for k in ("published_url", "published_url_short")):
+        # Link novo: primeira leitura do YouTube já (se houver chave).
+        background.add_task(perf_svc.collect_in_background, db.get_bind(), out["channel_id"])
     if changed:
         ev.item(db, "item_updated", out, me, "editou o item", body="Mudou: " + ", ".join(changed))
     return perm.mark_items(db, me, [out])[0]
@@ -293,6 +300,9 @@ def advance_item(item_id: int, db: DB, me: Me):
     it = perm.require_item(db, me, item_id)
     stage = ev.stage_name(db, it.stage_id)
     out = production_svc.advance(db, item_id, me)
+    done = out["item"]["status"] == "done"
+    talk.record(db, item_id, "finished" if done else "advanced", me, from_stage=stage,
+                to_stage="" if done else ev.stage_name(db, out["item"]["stage_id"]))
     if out["item"]["status"] == "done":
         ev.item(db, "item_published", out["item"], me, "finalizou o item", body=f"Última etapa: {stage}")
     else:
@@ -305,16 +315,23 @@ def advance_item(item_id: int, db: DB, me: Me):
 
 @router.post("/items/{item_id}/back", response_model=s.ItemOut, tags=["produção"])
 def back_item(item_id: int, db: DB, me: Me):
-    perm.require_item(db, me, item_id)
+    it = perm.require_item(db, me, item_id)
+    was_done, before = it.status == "done", ev.stage_name(db, it.stage_id)
     out = production_svc.back(db, item_id)
+    talk.record(db, item_id, "reopened" if was_done else "back", me,
+                from_stage="" if was_done else before, to_stage=ev.stage_name(db, out["stage_id"]))
     ev.item(db, "item_back", out, me, "voltou para retrabalho o item", body=f"Agora em: {ev.stage_name(db, out['stage_id'])}")
     return perm.mark_items(db, me, [out])[0]
 
 
 @router.post("/items/{item_id}/move", response_model=s.ItemOut, tags=["produção"])
 def move_item(item_id: int, body: s.MoveIn, db: DB, me: Me):
-    perm.require_item(db, me, item_id)
+    it = perm.require_item(db, me, item_id)
+    old_stage, was_done = it.stage_id, it.status != "active"
+    before = "Concluídos" if was_done else ev.stage_name(db, old_stage)
     out = production_svc.move(db, item_id, body.stage_id)
+    if body.stage_id != old_stage or was_done:
+        talk.record(db, item_id, "moved", me, from_stage=before, to_stage=ev.stage_name(db, out["stage_id"]))
     ev.item(db, "item_moved", out, me, "moveu o item", body=f"Agora em: {ev.stage_name(db, out['stage_id'])}")
     return perm.mark_items(db, me, [out])[0]
 
@@ -333,3 +350,94 @@ def unblock_item(item_id: int, db: DB, me: Me):
     out = production_svc.set_blocked(db, item_id, False)
     ev.item(db, "item_unblocked", out, me, "desbloqueou o item")
     return perm.mark_items(db, me, [out])[0]
+
+
+# ---------- conversa e linha do tempo do item ----------
+@router.get("/items/{item_id}/thread", tags=["produção"])
+def item_thread(item_id: int, db: DB, me: Me):
+    """Comentários (todos os diretores veem e comentam) e histórico de etapas do item."""
+    return talk.thread(db, item_id, me)
+
+
+@router.post("/items/{item_id}/comments", status_code=201, tags=["produção"])
+def comment_item(item_id: int, body: s.CommentIn, db: DB, me: Me):
+    c = talk.add_comment(db, item_id, me, body.text)
+    ev.item_comment(db, production_svc.to_out(db, production_svc.get(db, item_id)), me, c)
+    return c
+
+
+@router.delete("/item-comments/{comment_id}", status_code=204, tags=["produção"])
+def delete_item_comment(comment_id: int, db: DB, me: Me):
+    talk.delete_comment(db, comment_id, me)
+
+
+# ---------- esteira com IA por etapa ----------
+@router.get("/stage-rooms", tags=["esteira"])
+def stage_rooms():
+    """Salas disponíveis (agentes com prompt pronto) e os campos do briefing do canal."""
+    return {"rooms": stage_ai.rooms_catalog(), "briefing_fields": list(stage_ai.BRIEFING_FIELDS)}
+
+
+@router.post("/pipelines/animation-2d", response_model=s.PipelineOut, status_code=201, tags=["esteira"])
+def install_animation_pipeline(db: DB, me: Me):
+    """Cria o pipeline "Esteira Animação 2D" com os agentes das salas já ligados às etapas."""
+    return pipelines_svc.to_out(db, stage_ai.install_animation_pipeline(db, me))
+
+
+@router.get("/items/{item_id}/stage-work", tags=["esteira"])
+def stage_work(item_id: int, db: DB, me: Me):
+    out = stage_ai.work(db, item_id)
+    it = production_svc.get(db, item_id)
+    out["can_edit"] = perm.item_ok(db, me, it)
+    return out
+
+
+@router.post("/items/{item_id}/stage-work/generate", status_code=202, tags=["esteira"])
+def stage_generate(item_id: int, body: s.StageWorkIn, background: BackgroundTasks, db: DB, me: Me):
+    """Abre uma versão "rodando" e chama o agente em segundo plano (a tela acompanha pelo GET)."""
+    perm.require_item(db, me, item_id)
+    o = stage_ai.start_generation(db, item_id, me, body.feedback)
+    background.add_task(stage_ai.run_generation, db.get_bind(), o.id)
+    return {"id": o.id, "version": o.version, "status": o.status}
+
+
+@router.post("/items/{item_id}/stage-work/prompt", tags=["esteira"])
+def stage_prompt(item_id: int, body: s.StageWorkIn, db: DB, me: Me):
+    """Modo manual: o texto para colar num chat do claude.ai."""
+    perm.require_item(db, me, item_id)
+    return stage_ai.manual_prompt(db, item_id, body.feedback)
+
+
+@router.post("/items/{item_id}/stage-work/paste", status_code=201, tags=["esteira"])
+def stage_paste(item_id: int, body: s.PasteIn, db: DB, me: Me):
+    perm.require_item(db, me, item_id)
+    o = stage_ai.save_pasted(db, item_id, me, body.resposta, body.objeto, body.feedback)
+    return {"id": o.id, "version": o.version, "status": o.status}
+
+
+def _require_output(db, me, output_id: int):
+    o = stage_ai.get_output(db, output_id)
+    perm.require_item(db, me, o.item_id)
+    return o
+
+
+@router.patch("/stage-outputs/{output_id}", tags=["esteira"])
+def stage_output_edit(output_id: int, body: s.OutputEditIn, db: DB, me: Me):
+    _require_output(db, me, output_id)
+    o = stage_ai.edit(db, output_id, body.content)
+    return {"id": o.id, "status": o.status}
+
+
+@router.post("/stage-outputs/{output_id}/discard", tags=["esteira"])
+def stage_output_discard(output_id: int, db: DB, me: Me):
+    _require_output(db, me, output_id)
+    o = stage_ai.discard(db, output_id)
+    return {"id": o.id, "status": o.status}
+
+
+@router.post("/stage-outputs/{output_id}/approve", response_model=s.AdvanceOut, tags=["esteira"])
+def stage_output_approve(output_id: int, body: s.ApproveIn, db: DB, me: Me):
+    """Aprova a versão (com a escolha da ideia/título/thumb) e conclui a etapa, como o "Concluir"."""
+    o = _require_output(db, me, output_id)
+    stage_ai.approve(db, output_id, me, body.choice, body.use_title, body.keep_others)
+    return advance_item(o.item_id, db, me)

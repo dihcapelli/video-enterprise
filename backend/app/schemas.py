@@ -1,6 +1,7 @@
 """Contratos da API (Pydantic). Mantêm a interface desacoplada do ORM."""
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from typing import Literal
 
@@ -85,12 +86,14 @@ class StageIn(BaseModel):
     sla_days: int = Field(default=3, ge=0, le=365)
     xp_reward: int = Field(default=10, ge=0, le=10000)
     position: int | None = None
+    agent_id: int | None = None
 
 
 class StagePatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=60)
     sla_days: int | None = Field(default=None, ge=0, le=365)
     xp_reward: int | None = Field(default=None, ge=0, le=10000)
+    agent_id: int | None = None  # enviar null desliga o agente da etapa
 
 
 class StageOut(ORM):
@@ -100,6 +103,7 @@ class StageOut(ORM):
     position: int
     sla_days: int
     xp_reward: int
+    agent_id: int | None = None
 
 
 class PipelineIn(InModel):
@@ -183,6 +187,7 @@ class ChannelIn(InModel):
     priority: Priority = "medium"
     tags: list[str] = Field(default_factory=list)
     notes: str = ""
+    briefing: dict = Field(default_factory=dict)
     director_id: int | None = None
     pipeline_id: int | None = None
     platforms: list[PlatformIn] = Field(default_factory=list)
@@ -199,6 +204,7 @@ class ChannelPatch(BaseModel):
     priority: Priority | None = None
     tags: list[str] | None = None
     notes: str | None = None
+    briefing: dict | None = None
     director_id: int | None = None
 
     _tags = field_validator("tags", mode="before")(_norm_tags)
@@ -213,6 +219,7 @@ class ChannelOut(BaseModel):
     priority: str
     tags: list[str]
     notes: str
+    briefing: dict = Field(default_factory=dict)
     director_id: int | None
     collaborators: list[int] = Field(default_factory=list)
     pipeline_id: int | None
@@ -235,6 +242,14 @@ class CollaboratorsIn(BaseModel):
 
 
 # ---------- Produção ----------
+ItemFormat = Literal["", "longo", "short", "longo+short"]
+
+
+def _empty_format(v):
+    """A caixa "— do canal —" chega como null: vale o mesmo que vazio (usa o formato do canal)."""
+    return "" if v is None else v
+
+
 class ItemIn(InModel):
     channel_id: int
     platform_id: int | None = None
@@ -244,6 +259,9 @@ class ItemIn(InModel):
     priority: Priority = "medium"
     due_date: date | None = None
     stage_id: int | None = None
+    format: ItemFormat = ""
+
+    _fmt = field_validator("format", mode="before")(_empty_format)
 
 
 class ItemPatch(BaseModel):
@@ -253,6 +271,10 @@ class ItemPatch(BaseModel):
     director_id: int | None = None
     priority: Priority | None = None
     due_date: date | None = None
+    published_url: str | None = Field(default=None, max_length=300)
+    published_url_short: str | None = Field(default=None, max_length=300)
+    published_at: date | None = None
+    format: ItemFormat | None = None
 
 
 class BlockIn(BaseModel):
@@ -279,8 +301,38 @@ class ItemOut(ORM):
     stage_entered_at: datetime
     created_at: datetime
     completed_at: datetime | None
+    published_url: str = ""
+    published_url_short: str = ""
+    published_at: date | None = None
+    format: str = ""
+    comments: int = 0
     alerts: list[dict] = Field(default_factory=list)
     can_edit: bool = False
+
+
+class CommentIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+
+
+# ---------- Esteira com IA por etapa ----------
+class StageWorkIn(BaseModel):
+    feedback: str = Field(default="", max_length=4000)
+
+
+class PasteIn(BaseModel):
+    resposta: str | None = None  # texto colado do claude.ai (modo manual)
+    objeto: dict | None = None  # saída escrita direto por um diretor ("já tenho isso")
+    feedback: str = Field(default="", max_length=4000)
+
+
+class OutputEditIn(BaseModel):
+    content: dict
+
+
+class ApproveIn(BaseModel):
+    choice: dict = Field(default_factory=dict)  # pesquisa: {"ideia": i}; embalagem: {"titulo": i, "thumb": j}
+    use_title: bool = True  # usar a ideia/título escolhido como título do card
+    keep_others: bool = True  # Pesquisa: guardar as ideias não escolhidas no banco de ideias
 
 
 class AdvanceOut(BaseModel):
@@ -445,7 +497,12 @@ class SettingsPatch(BaseModel):
     level_growth: float | None = Field(default=None, ge=1.0, le=3.0)
     stall_days: int | None = Field(default=None, ge=1, le=365)
     due_soon_days: int | None = Field(default=None, ge=0, le=60)
-    currency: str | None = Field(default=None, max_length=5)
+    currency: str | None = Field(default=None, min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")  # ISO 4217 (BRL, USD...)
+
+    @field_validator("currency")
+    @classmethod
+    def _upper_currency(cls, v):
+        return v.upper() if v else v
 
 
 # ---------- TI & IA: agentes ----------
@@ -548,6 +605,25 @@ CrmRole = Literal["", "decisor", "influenciador", "usuario", "bloqueador"]
 CrmRelationship = Literal["frio", "morno", "quente"]
 
 
+def _web_link(v):
+    """Site/LinkedIn: aceita 'empresa.com.br' ou http(s)://...; recusa outros esquemas (javascript:, data:...)."""
+    if v is None:
+        return v
+    v = str(v).strip()
+    if v and re.match(r"^[a-z][a-z0-9+.-]*:", v, re.IGNORECASE) and not re.match(r"^https?://", v, re.IGNORECASE):
+        raise ValueError("use um endereço da web (https://... ou empresa.com.br)")
+    return v
+
+
+def _email(v):
+    if v is None:
+        return v
+    v = str(v).strip()
+    if v and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", v):
+        raise ValueError("e-mail inválido (ex.: nome@empresa.com.br)")
+    return v
+
+
 class CrmCompanyIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     segment: str = Field(default="", max_length=60)
@@ -567,6 +643,8 @@ class CrmCompanyIn(BaseModel):
     @classmethod
     def _uf(cls, v: str) -> str:
         return v.strip().upper()
+
+    _site = field_validator("website", mode="before")(_web_link)
 
 
 class CrmCompanyPatch(BaseModel):
@@ -588,6 +666,8 @@ class CrmCompanyPatch(BaseModel):
     @classmethod
     def _uf(cls, v: str | None) -> str | None:
         return v.strip().upper() if v is not None else v
+
+    _site = field_validator("website", mode="before")(_web_link)
 
 
 class CrmCompanyOut(BaseModel):
@@ -623,6 +703,9 @@ class CrmContactIn(BaseModel):
     last_contact_at: date | None = None
     notes: str = ""
 
+    _link = field_validator("linkedin", mode="before")(_web_link)
+    _mail = field_validator("email", mode="before")(_email)
+
 
 class CrmContactPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
@@ -636,6 +719,9 @@ class CrmContactPatch(BaseModel):
     reports_to_id: int | None = None
     last_contact_at: date | None = None
     notes: str | None = None
+
+    _link = field_validator("linkedin", mode="before")(_web_link)
+    _mail = field_validator("email", mode="before")(_email)
 
 
 class CrmContactOut(ORM):
@@ -664,3 +750,127 @@ class CrmOrgNode(BaseModel):
     role_in_deal: str
     relationship: str
     children: list[CrmOrgNode] = Field(default_factory=list)
+
+
+# ---------- Ideias, outliers e insights ----------
+class OutlierIn(BaseModel):
+    url: str = Field(min_length=1, max_length=300)
+    channel_id: int | None = None  # None = vale para o nicho (ou para todos)
+    niche: str = Field(default="", max_length=60)
+    title: str = Field(default="", max_length=200)
+    ref_channel: str = Field(default="", max_length=120)
+    views: int | None = Field(default=None, ge=0)
+    multiplier: float | None = Field(default=None, ge=0)
+    median: float | None = Field(default=None, gt=0)  # sem chave: o Studio calcula views ÷ mediana
+    kind: Literal["longo", "short"] = "longo"
+    notes: str = Field(default="", max_length=4000)
+    fetch: bool = True  # ler título, views e multiplicador no YouTube (se houver chave)
+
+
+class OutlierPatch(BaseModel):
+    channel_id: int | None = None
+    niche: str | None = Field(default=None, max_length=60)
+    title: str | None = Field(default=None, max_length=200)
+    ref_channel: str | None = Field(default=None, max_length=120)
+    views: int | None = Field(default=None, ge=0)
+    multiplier: float | None = Field(default=None, ge=0)
+    kind: Literal["longo", "short"] | None = None
+    notes: str | None = Field(default=None, max_length=4000)
+
+
+class IdeaIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    notes: str = Field(default="", max_length=8000)
+    refs: list[str] = Field(default_factory=list, max_length=20)
+    format: ItemFormat = ""
+    channel_id: int | None = None
+    niche: str = Field(default="", max_length=60)
+    status: Literal["nova", "boa", "descartada"] = "nova"
+
+    _fmt = field_validator("format", mode="before")(_empty_format)
+
+
+class IdeaPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    notes: str | None = Field(default=None, max_length=8000)
+    refs: list[str] | None = Field(default=None, max_length=20)
+    format: ItemFormat | None = None
+    channel_id: int | None = None
+    niche: str | None = Field(default=None, max_length=60)
+    status: Literal["nova", "boa", "descartada"] | None = None
+
+
+class IdeaToItemIn(BaseModel):
+    channel_id: int | None = None  # None = o canal da ideia
+
+
+class RefIn(BaseModel):
+    url: str = Field(min_length=1, max_length=300)
+
+
+InsightCategory = Literal["thumb", "titulo", "gancho", "roteiro", "formato", "geral"]
+
+
+class InsightIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    category: InsightCategory = "geral"
+    source: str = Field(default="", max_length=300)
+    channel_id: int | None = None
+    niche: str = Field(default="", max_length=60)
+    use_in_agents: bool = True
+
+
+class InsightPatch(BaseModel):
+    text: str | None = Field(default=None, min_length=1, max_length=2000)
+    category: InsightCategory | None = None
+    source: str | None = Field(default=None, max_length=300)
+    channel_id: int | None = None
+    niche: str | None = Field(default=None, max_length=60)
+    use_in_agents: bool | None = None
+
+
+# ---------- Radar ----------
+class RadarSearchIn(BaseModel):
+    kind: Literal["rapido", "profundo", "personalizado", "atualizar"] = "rapido"
+    country: str = Field(default="BR", max_length=2)
+    language: str | None = Field(default=None, max_length=5)
+    category: str = Field(default="", max_length=30)
+    terms: list[str] = Field(default_factory=list, max_length=10)
+    links: list[str] = Field(default_factory=list, max_length=50)
+    pages: int = Field(default=1, ge=1, le=3)
+    max_channels: int | None = Field(default=None, ge=5, le=100)  # vazio: 30 (Profundo: 60)
+    min_ratio: float = Field(default=5.0, ge=1.5, le=100)  # corte dos vídeos longos
+    min_ratio_short: float = Field(default=10.0, ge=1.5, le=1000)  # corte dos Shorts
+    ai_check: bool = True  # IA confere o tema antes de criar os outliers
+    channel_id: int | None = None  # canal do Studio que recebe os outliers (None = todos do nicho)
+    niche: str = Field(default="", max_length=60)
+    estimate_only: bool = False
+
+
+class RadarAiAnswerIn(BaseModel):
+    resposta: str | None = None  # JSON colado do claude.ai
+    skip: bool = False  # pular a checagem: cria todos os candidatos
+
+
+class RadarChannelPatch(BaseModel):
+    favorite: bool | None = None
+    watch: bool | None = None
+    notes: str | None = Field(default=None, max_length=4000)
+
+
+class RadarNicheAiIn(BaseModel):
+    resposta: str = Field(min_length=2, max_length=200_000)  # JSON colado do claude.ai
+
+
+class RadarNichePatch(BaseModel):
+    hidden: bool
+
+
+class RadarNicheIdeaIn(BaseModel):
+    topic: str = Field(min_length=1, max_length=200)
+    channel_id: int | None = None
+
+
+class RadarVideoActionIn(BaseModel):
+    channel_id: int | None = None
+    niche: str = Field(default="", max_length=60)

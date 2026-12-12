@@ -112,7 +112,8 @@ export function modal({ title, body, actions = [], onMount, wide = false }) {
       <div class="actions">${actions.map((a, i) => `<button class="btn ${a.cls || ""}" data-act="${i}">${esc(a.label)}</button>`).join("")}</div>
     </div>`;
     const close = (v) => { back.remove(); document.removeEventListener("keydown", onKey); resolve(v); };
-    const onKey = (e) => { if (e.key === "Escape") close(null); };
+    // Esc fecha só o modal de cima (um modal pode abrir outro, ex.: confirmar dentro de um formulário).
+    const onKey = (e) => { if (e.key === "Escape" && root.lastElementChild === back) close(null); };
     document.addEventListener("keydown", onKey);
     back.addEventListener("click", async (e) => {
       if (e.target === back || e.target.closest("[data-close]")) return close(null);
@@ -138,7 +139,7 @@ export async function confirmBox(text, okLabel = "Confirmar", cls = "danger") {
 // ---------- formulários declarativos ----------
 // fields: [{name, label, type: text|number|date|select|textarea|color|checkbox, options:[[v,l]], value, required, step}]
 export function formHtml(fields) {
-  return `<form class="form-grid" onsubmit="return false">${fields.map(fieldHtml).join("")}</form>`;
+  return `<form class="form-grid" data-nosubmit>${fields.map(fieldHtml).join("")}</form>`;
 }
 function fieldHtml(f) {
   const id = `f_${f.name}`;
@@ -157,6 +158,7 @@ function fieldHtml(f) {
   } else {
     input = `<input id="${id}" name="${f.name}" type="${f.type || "text"}" value="${esc(val)}" ${req}
       ${f.step ? `step="${f.step}"` : ""} ${f.min !== undefined ? `min="${f.min}"` : ""} placeholder="${esc(f.placeholder || "")}"
+      ${f.maxlength ? `maxlength="${f.maxlength}"` : ""} ${f.pattern ? `pattern="${esc(f.pattern)}" title="${esc(f.patternHint || "")}"` : ""}
       ${f.list ? `list="${id}_list"` : ""}>`;
     if (f.list) input += `<datalist id="${id}_list">${f.list.map((o) => `<option value="${esc(o)}">`).join("")}</datalist>`;
   }
@@ -172,6 +174,7 @@ export function readForm(root, fields) {
     if (f.type === "checkbox") { out[f.name] = el.checked; continue; }
     let v = el.value.trim();
     if (f.required && !v) throw new Error(`Preencha: ${f.label}`);
+    if (v && f.pattern && !new RegExp(`^(?:${f.pattern})$`).test(v)) throw new Error(`${f.label}: ${f.patternHint || "formato inválido"}`);
     if (v === "") v = f.emptyAs !== undefined ? f.emptyAs : null;
     else if (f.type === "number" || f.numeric) v = Number(v);
     out[f.name] = v;

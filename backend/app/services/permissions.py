@@ -18,7 +18,16 @@ from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
 
-from ..models import Agent, Channel, CrmCompany, CrmContact, FinanceEntry, Note, ProductionItem, Task
+from ..models import (
+    Agent,
+    Channel,
+    CrmCompany,
+    CrmContact,
+    FinanceEntry,
+    Note,
+    ProductionItem,
+    Task,
+)
 from ..repositories import (
     AgentRepo,
     ChannelRepo,
@@ -215,8 +224,13 @@ def require_agent(session: Session, me: int, agent_id: int) -> Agent:
 
 # ---------------------------------------------------------------- marcações para a interface
 def _access_map(session: Session) -> dict[int, Access]:
-    collabs = CollaboratorRepo(session).by_channel()
-    return {c.id: Access(c.director_id, frozenset(collabs.get(c.id, []))) for c in ChannelRepo(session).list()}
+    from .request_cache import cached
+
+    def load() -> dict[int, Access]:
+        collabs = CollaboratorRepo(session).by_channel()
+        return {c.id: Access(c.director_id, frozenset(collabs.get(c.id, []))) for c in ChannelRepo(session).list()}
+
+    return cached(session, "access_map", load)
 
 
 def _ok(acc_map: dict[int, Access], channel_id: int | None, me: int) -> bool:

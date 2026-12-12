@@ -4,3 +4,4 @@ sqlalchemy>=2.0
 pydantic>=2.6
 anthropic>=0.70
 psycopg[binary]>=3.1
+pywebpush>=2.0

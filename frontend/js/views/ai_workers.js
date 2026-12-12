@@ -106,7 +106,7 @@ async function renderEngine(el) {
         </div>
         <section class="panel" id="eng-form">
           <div class="panel-title"><h2>CONFIGURAÇÃO DO MOTOR</h2><span class="badge">${esc(MODE_LABEL[cfg.mode])}</span></div>
-          <form class="form-grid" onsubmit="return false">
+          <form class="form-grid" data-nosubmit>
             <div class="field" style="grid-column:1/-1"><label>Modo padrão ${src("mode")}</label>
               <div class="seg">${Object.entries(MODE_LABEL).map(([k, l]) => `<label class="check"><input type="radio" name="mode" value="${k}" ${cfg.mode === k ? "checked" : ""}> ${l}</label>`).join("")}</div></div>
             <h3 style="grid-column:1/-1">LOCAL (OLLAMA)</h3>
@@ -201,7 +201,7 @@ async function renderBuilder(el, ctx) {
       <section class="panel" id="spec-panel">
         <div class="panel-title"><h2>2 · REVISE E SALVE</h2>${draft.provider ? `<small class="dim">${engineLine(draft.provider)}${draft.attempts > 1 ? ` · ${draft.attempts} tentativas` : ""}</small>` : ""}</div>
         ${(draft.warnings || []).map((w) => `<p class="down">⚠ ${esc(w)}</p>`).join("")}
-        <form class="form-grid" onsubmit="return false">
+        <form class="form-grid" data-nosubmit>
           <div class="field" style="grid-column:1/-1"><label>Nome</label><input name="nome" value="${esc(draft.spec.nome || "")}" maxlength="80" required></div>
           ${specFieldsHtml(draft.spec, tools)}
           <div class="field"><label>Time / canal (escopo)</label><select name="channel_id"><option value="">— operação inteira —</option>

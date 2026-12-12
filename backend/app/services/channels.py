@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from sqlalchemy.orm import Session
 
 from ..models import Channel, ChannelCollaborator, ChannelPlatform, ProductionItem
@@ -13,6 +15,7 @@ from ..repositories import (
 from . import alerts as alerts_svc
 from . import pipelines as pipelines_svc
 from . import platforms as platforms_svc
+from . import stage_ai
 from .errors import Invalid, NotFound
 
 
@@ -20,13 +23,38 @@ def tags_of(c: Channel) -> list[str]:
     return [t for t in c.tags.split(",") if t]
 
 
-def to_out(session: Session, c: Channel, alerts: list[dict] | None = None, collaborators: list[int] | None = None) -> dict:
-    eff = pipelines_svc.effective_for(session, c)
-    items = ItemRepo(session).list(ProductionItem.channel_id == c.id)
+def preload(session: Session, channel_ids: list[int]) -> dict:
+    """Carrega de uma vez o que to_out precisa de cada time (evita 3 consultas por time na lista)."""
+    from ..repositories import PipelineRepo
+
+    pipes = {p.id: p for p in PipelineRepo(session).list()}
+    default = next((p for p in pipes.values() if p.is_default), None)
+    items: dict[int, list] = {cid: [] for cid in channel_ids}
+    plats: dict[int, list] = {cid: [] for cid in channel_ids}
+    if channel_ids:
+        for it in ItemRepo(session).list(ProductionItem.channel_id.in_(channel_ids), order_by=ProductionItem.id):
+            items[it.channel_id].append(it)
+        for pl in PlatformRepo(session).list(ChannelPlatform.channel_id.in_(channel_ids),
+                                             order_by=[ChannelPlatform.position, ChannelPlatform.id]):
+            plats[pl.channel_id].append(pl)
+    return {"pipes": pipes, "default": default, "items": items, "plats": plats}
+
+
+def _effective(session: Session, c: Channel, pre: dict | None):
+    if pre is None:
+        return pipelines_svc.effective_for(session, c)
+    p = pre["pipes"].get(c.pipeline_id) if c.pipeline_id else None
+    return p or pre["default"] or pipelines_svc.default(session)
+
+
+def to_out(session: Session, c: Channel, alerts: list[dict] | None = None, collaborators: list[int] | None = None,
+           pre: dict | None = None) -> dict:
+    eff = _effective(session, c, pre)
+    items = pre["items"].get(c.id, []) if pre else ItemRepo(session).list(ProductionItem.channel_id == c.id)
     if alerts is None:
         alerts = alerts_svc.channel_alerts(session, c)
     plats = []
-    for pl in platforms_svc.list_for(session, c.id):
+    for pl in (pre["plats"].get(c.id, []) if pre else platforms_svc.list_for(session, c.id)):
         o = platforms_svc.to_out(pl)
         o["active_items"] = sum(1 for i in items if i.status == "active" and i.platform_id == pl.id)
         plats.append(o)
@@ -39,6 +67,7 @@ def to_out(session: Session, c: Channel, alerts: list[dict] | None = None, colla
         "priority": c.priority,
         "tags": tags_of(c),
         "notes": c.notes,
+        "briefing": stage_ai.parse_briefing(c.briefing),
         "director_id": c.director_id,
         "collaborators": collaborators if collaborators is not None else CollaboratorRepo(session).of_channel(c.id),
         "pipeline_id": c.pipeline_id,
@@ -93,7 +122,9 @@ def list_channels(session: Session, niche: str | None = None, status: str | None
         ql = q.lower()
         rows = [c for c in rows if ql in c.name.lower() or ql in c.niche.lower()]
     all_alerts = alerts_svc.all_alerts(session)
-    out = [to_out(session, c, [a for a in all_alerts if a.get("channel_id") == c.id], collabs.get(c.id, [])) for c in rows]
+    pre = preload(session, [c.id for c in rows])
+    out = [to_out(session, c, [a for a in all_alerts if a.get("channel_id") == c.id], collabs.get(c.id, []), pre)
+           for c in rows]
     out.sort(key=lambda c: (c["status"] == "archived", PRIORITY_ORDER.get(c["priority"], 9), c["name"].lower()))
     return out
 
@@ -113,6 +144,7 @@ def create(session: Session, data: dict) -> dict:
     platforms = data.pop("platforms", None) or []
     collaborators = data.pop("collaborators", None) or []
     data["tags"] = ",".join(data.get("tags") or [])
+    data["briefing"] = json.dumps(stage_ai.clean_briefing(data.get("briefing")), ensure_ascii=False)
     if platforms:
         data["platform"] = platforms[0]["platform"]
     c = ChannelRepo(session).create(**data)
@@ -133,6 +165,8 @@ def update(session: Session, channel_id: int, data: dict, fields_set: set[str]) 
         _check_director(session, changes["director_id"])
     if "tags" in changes:
         changes["tags"] = ",".join(changes["tags"] or [])
+    if "briefing" in changes:
+        changes["briefing"] = json.dumps(stage_ai.clean_briefing(changes["briefing"]), ensure_ascii=False)
     for k in ("name", "platform", "niche", "status", "priority", "notes"):
         if k in changes and changes[k] is None:
             changes.pop(k)

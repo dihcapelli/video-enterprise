@@ -40,7 +40,7 @@ def test_login_errors_throttle_and_password_change(client):
         r = client.post("/api/auth/login", json={"director_id": d_id, "password": "errada"})
         assert r.status_code == 401 and r.json()["detail"] == "Senha incorreta"
     r = client.post("/api/auth/login", json={"director_id": d_id, "password": PASSWORD})
-    assert r.status_code == 401 and "Muitas tentativas" in r.json()["detail"]
+    assert r.status_code == 429 and "Muitas tentativas" in r.json()["detail"]
     from app.services import auth
 
     auth._failures.clear()
