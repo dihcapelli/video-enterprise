@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .api import agents as agents_api
-from .api import core, enterprise, ideas, llm, management, production, radar, results
+from .api import core, enterprise, ideas, integrations, llm, management, production, radar, results
 from .api import notifications as notifications_api
 from .api.deps import require_login
 from .config import FRONTEND_DIR, settings
@@ -131,7 +131,7 @@ def create_app(auto_init: bool = True) -> FastAPI:
     # Demais módulos exigem diretor logado em todas as rotas (visualização inclusive).
     app.include_router(core.router, prefix="/api")
     for r in (production.router, results.router, ideas.router, radar.router, management.router, agents_api.router, llm.router,
-              notifications_api.router, enterprise.router):
+              notifications_api.router, enterprise.router, integrations.router):
         app.include_router(r, prefix="/api", dependencies=[Depends(require_login)])
 
     if settings.serve_frontend and FRONTEND_DIR.exists():

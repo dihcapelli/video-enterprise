@@ -762,3 +762,23 @@ PERFORMANCE_INDEXES = (
     Index("ix_finance_entries_channel_id", FinanceEntry.channel_id),
     Index("ix_agents_channel_id", Agent.channel_id),
 )
+
+
+class IntegrationKey(Base):
+    """Chave fixa para ferramentas externas (n8n, Make...) chamarem a API como um diretor.
+
+    O token só aparece uma vez, ao criar; aqui fica apenas o hash SHA-256 e o começo dele
+    (para reconhecer qual é qual). Age com as permissões do diretor dono, limitada aos escopos."""
+
+    __tablename__ = "integration_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    director_id: Mapped[int] = mapped_column(ForeignKey("directors.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    prefix: Mapped[str] = mapped_column(String(20))
+    scopes: Mapped[str] = mapped_column(String(300), default="")  # separados por vírgula
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    uses: Mapped[int] = mapped_column(Integer, default=0)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

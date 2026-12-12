@@ -21,7 +21,6 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..models import Notification, NotificationPref
-from .errors import Invalid, NotFound
 from ..models import now as utcnow
 from ..repositories import (
     ChannelRepo,
@@ -30,6 +29,7 @@ from ..repositories import (
     NotificationPrefRepo,
     NotificationRepo,
 )
+from .errors import Invalid, NotFound
 
 CATEGORIES = {
     "times": "Meus times",       # algo mudou num time sob sua responsabilidade/collab
@@ -78,6 +78,8 @@ _T = {
     "director_joined": ("Novo diretor", "geral", ("todos",), True, "Um diretor é contratado para uma sala"),
     "level_up": ("Level up", "geral", ("todos",), True, "Um diretor sobe de nível"),
     "note_created": ("Nova nota no mural", "geral", ("todos",), True, "Alguém publica uma nota num módulo"),
+    "integration_notice": ("Aviso de integração", "voce", ("time", "pessoa"), True,
+                           "Uma integração (n8n, Make...) manda um aviso pelo Studio"),
 }
 TYPES = {k: {"key": k, "label": v[0], "category": v[1], "audience": list(v[2]), "default": v[3], "trigger": v[4]}
          for k, v in _T.items()}
@@ -125,7 +127,15 @@ def emit(session: Session, type_: str, title: str, *, actor: int | None = None, 
             who |= {to} if isinstance(to, int) else {t for t in to if t}
         if "todos" in spec["audience"]:
             who |= {d.id for d in DirectorRepo(session).list()}
-        who.discard(actor)
+        # Ação feita por uma chave de integração: o dono também recebe (não foi ele com as mãos)
+        # e o aviso diz de onde veio.
+        via = session.info.get("integration")
+        if via:
+            title = f"{title} · via {via['name']}"
+            if "time" in spec["audience"] or "todos" in spec["audience"] or recipients:
+                who.add(via["director_id"])
+        else:
+            who.discard(actor)
         who -= _disabled(session, type_)
         who.discard(None)
         if not who:
