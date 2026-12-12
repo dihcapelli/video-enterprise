@@ -312,7 +312,8 @@ def _call(cfg: dict, mode: str, messages: list[dict], model: str | None, tempera
     except (KeyError, IndexError, TypeError, AttributeError) as e:
         raise LlmError("Resposta do modelo fora do padrão OpenAI (sem choices[0].message).") from e
     if not text.strip():
-        raise LlmError("O modelo devolveu uma resposta vazia.")
+        raise LlmError("O modelo devolveu uma resposta vazia. Se for um modelo que raciocina antes de responder "
+                       "(ex.: gpt-oss), aumente \"Máx. tokens\" no Motor LLM.")
     return ChatResult(text=text, mode=mode, model=data.get("model") or model_name,
                       ms=int((time.monotonic() - t0) * 1000))
 
@@ -341,7 +342,7 @@ def chat(session: Session, messages: list[dict], *, mode: str | None = None, mod
 def test(session: Session, mode: str | None = None, model: str | None = None) -> dict:
     res = chat(session, [{"role": "system", "content": "Responda em português, em uma linha."},
                          {"role": "user", "content": "Diga apenas: conexão OK"}],
-               mode=mode, model=model, max_tokens=30)
+               mode=mode, model=model, max_tokens=400)  # folga para modelos que raciocinam antes (ex.: gpt-oss)
     return {"ok": True, "text": res.text.strip()[:200], "mode": res.mode, "model": res.model, "ms": res.ms,
             "fallback_used": res.fallback_used}
 
