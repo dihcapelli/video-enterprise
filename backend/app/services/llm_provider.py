@@ -194,6 +194,9 @@ def _http(method: str, url: str, body: dict | None = None, headers: dict | None 
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method,
                                  headers={"Content-Type": "application/json", "Accept": "application/json",
+                                          # Sem isso o urllib manda "Python-urllib/3.x", que o Cloudflare de alguns
+                                          # provedores (ex.: Groq) recusa com 403 antes mesmo de olhar a chave.
+                                          "User-Agent": "Studio16/1.0",
                                           **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read().decode("utf-8", "replace")
@@ -286,7 +289,8 @@ def _call(cfg: dict, mode: str, messages: list[dict], model: str | None, tempera
                 body.pop("response_format", None)  # provedor sem modo JSON: o prompt já pede JSON
                 continue
             if e.code in (401, 403):
-                raise LlmError(f"Chave recusada pela API ({e.code}). Confira a variável {cfg['api_key_env']}.") from e
+                detail = f" Resposta do provedor: {text[:160]}" if text else ""
+                raise LlmError(f"Chave recusada pela API ({e.code}). Confira a variável {cfg['api_key_env']}.{detail}") from e
             if e.code == 404 and mode == "local":
                 raise LlmError(f"Modelo '{model_name}' não encontrado no Ollama. Rode: ollama pull {model_name}") from e
             if e.code == 404:
