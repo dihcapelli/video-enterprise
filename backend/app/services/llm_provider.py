@@ -194,6 +194,9 @@ def _http(method: str, url: str, body: dict | None = None, headers: dict | None 
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method,
                                  headers={"Content-Type": "application/json", "Accept": "application/json",
+                                          # Sem isso o urllib manda "Python-urllib/3.x", que o Cloudflare de alguns
+                                          # provedores (ex.: Groq) recusa com 403 antes mesmo de olhar a chave.
+                                          "User-Agent": "Studio16/1.0",
                                           **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read().decode("utf-8", "replace")
@@ -286,7 +289,8 @@ def _call(cfg: dict, mode: str, messages: list[dict], model: str | None, tempera
                 body.pop("response_format", None)  # provedor sem modo JSON: o prompt já pede JSON
                 continue
             if e.code in (401, 403):
-                raise LlmError(f"Chave recusada pela API ({e.code}). Confira a variável {cfg['api_key_env']}.") from e
+                detail = f" Resposta do provedor: {text[:160]}" if text else ""
+                raise LlmError(f"Chave recusada pela API ({e.code}). Confira a variável {cfg['api_key_env']}.{detail}") from e
             if e.code == 404 and mode == "local":
                 raise LlmError(f"Modelo '{model_name}' não encontrado no Ollama. Rode: ollama pull {model_name}") from e
             if e.code == 404:
@@ -308,7 +312,8 @@ def _call(cfg: dict, mode: str, messages: list[dict], model: str | None, tempera
     except (KeyError, IndexError, TypeError, AttributeError) as e:
         raise LlmError("Resposta do modelo fora do padrão OpenAI (sem choices[0].message).") from e
     if not text.strip():
-        raise LlmError("O modelo devolveu uma resposta vazia.")
+        raise LlmError("O modelo devolveu uma resposta vazia. Se for um modelo que raciocina antes de responder "
+                       "(ex.: gpt-oss), aumente \"Máx. tokens\" no Motor LLM.")
     return ChatResult(text=text, mode=mode, model=data.get("model") or model_name,
                       ms=int((time.monotonic() - t0) * 1000))
 
@@ -337,7 +342,7 @@ def chat(session: Session, messages: list[dict], *, mode: str | None = None, mod
 def test(session: Session, mode: str | None = None, model: str | None = None) -> dict:
     res = chat(session, [{"role": "system", "content": "Responda em português, em uma linha."},
                          {"role": "user", "content": "Diga apenas: conexão OK"}],
-               mode=mode, model=model, max_tokens=30)
+               mode=mode, model=model, max_tokens=400)  # folga para modelos que raciocinam antes (ex.: gpt-oss)
     return {"ok": True, "text": res.text.strip()[:200], "mode": res.mode, "model": res.model, "ms": res.ms,
             "fallback_used": res.fallback_used}
 

@@ -5,7 +5,7 @@ O foco é produtividade e gestão. A única coisa "de jogo" é **XP e Level**: c
 tarefas e etapas de produção dá XP, e o level mostra o volume de entregas.
 
 - **Escritório** como tela inicial: vista de cima com as salas dos diretores (trancadas por senha), o **Correio & Mural** (uma caixa de correio por diretor com os avisos não lidos e o mural com seus últimos avisos) e os times trabalhando no salão.
-- **Correio / Quadro de avisos** (`#/mail`, ícone de carta no topo com contador): atualizações dos times sob sua responsabilidade ou em collab, o que foi atribuído a você e avisos gerais. Filtros por categoria, marcar como lido, limpar lidos. A aba **Tipos de aviso** lista os 34 gatilhos (o que dispara, quem recebe) e deixa ligar/desligar cada um: base para parametrizar os triggers.
+- **Correio / Quadro de avisos** (`#/mail`, ícone de carta no topo com contador): atualizações dos times sob sua responsabilidade ou em collab, o que foi atribuído a você e avisos gerais. Filtros por categoria, marcar como lido, limpar lidos. A aba **Tipos de aviso** lista os 35 gatilhos (o que dispara, quem recebe) e deixa ligar/desligar cada um: base para parametrizar os triggers.
 - **Diretores sem limite (botão "Contratar diretor")**, cada um com **personagem customizável** (corpo, pele, cabelo e cor, olhos e cor, boca, barba, roupa superior/inferior e cores, calçado, acessório) e **Sala do Diretor**.
 - **Enterprise (CRM comercial)**: ícone ao lado de Escritório/Sair abre um ambiente à parte com empresas Target, contatos e organograma do cliente.
 - **Permissões**: todos veem tudo; só o diretor responsável pelo time (ou quem ele atribuiu a um item/tarefa) edita.
@@ -120,6 +120,24 @@ Menu **TI & IA** → **+ Novo agente** → escolha um modelo pronto (gerador de 
 | Trabalhador (Ollama/API) | Agente do orquestrador: plano, ferramentas autorizadas e loop de execução (ver abaixo) |
 
 O resultado pode virar **nota** ou **tarefa** num módulo. Agentes com intervalo rodam sozinhos enquanto o Studio estiver aberto. Chaves e tokens **nunca** são gravados no banco: só o nome da variável de ambiente.
+
+### Integrações (n8n, Make, Zapier) → Studio
+O caminho **Studio → n8n** é o agente Webhook (acima). Para o **n8n criar coisas no Studio**, use uma chave de integração:
+
+1. **Ajustes → Integrações (n8n, Make...) → + Nova chave**: dê um nome e marque o que ela pode fazer (ler canais, criar tarefas, ideias, itens de produção, mandar avisos para o Correio).
+2. Copie o token `stk_...`: ele **só aparece uma vez**. No banco fica apenas o hash.
+3. No n8n, nó **HTTP Request** com **Header Auth**: `Authorization` = `Bearer stk_...`.
+
+| Escopo | Rota |
+|---|---|
+| (qualquer chave) | `GET /api/integrations/me` (testar a chave) |
+| Ler canais | `GET /api/channels` e `GET /api/channels/{id}` |
+| Criar tarefas | `POST /api/tasks` |
+| Criar ideias | `POST /api/ideas` |
+| Criar itens de produção | `POST /api/items` |
+| Avisos | `POST /api/integrations/notify` com `{"title", "body", "channel_id"?, "director_id"?, "link"?}` (sem destino: vai para o dono da chave) |
+
+A chave age como o diretor que a criou (mesmas regras de edição) e só nas rotas dos escopos: qualquer outra responde 403, inclusive criar ou revogar chaves. Limite de 60 chamadas por minuto por chave (429). O que a integração faz aparece no Correio com "· via nome-da-chave" e chega também ao dono. Revogar em Ajustes corta o acesso na hora.
 
 ### Esteira com IA, Resultados, Ideias & Radar e avisos no celular
 - **Esteira com IA por etapa:** em **Pipelines**, "🤖 Instalar Esteira Animação 2D" cria o pipeline Pesquisa → Roteiro → Embalagem → Plano de animação → Animação/Edição → Revisão → Publicação com os agentes das salas (prompts em `backend/app/prompts/salas`). No quadro, o botão 🤖 do card gera versões (API da Anthropic) ou monta o prompt para colar no claude.ai; aprovar conclui a etapa e dá o XP. O **🤖 Briefing da IA** do canal diz aos agentes idioma, tom e estilo visual.

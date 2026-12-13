@@ -1,6 +1,6 @@
 // Ajustes: XP por tarefa, curva de level, limites de alerta e conexão com a API.
 import { api, session } from "../api.js";
-import { esc, fmtDateTime, formHtml, modal, readForm, toast, toastErr } from "../ui.js";
+import { confirmBox, esc, fmtDateTime, formHtml, formModal, modal, readForm, toast, toastErr } from "../ui.js";
 
 export async function render(el, _p, ctx) {
   const s = await api.get("/settings");
@@ -33,6 +33,7 @@ export async function render(el, _p, ctx) {
         <button class="btn primary" data-pwd>Trocar senha</button>
       </section>
       <section class="panel" id="push"><h2>AVISOS NO CELULAR</h2><p class="empty pixel">Carregando...</p></section>
+      <section class="panel" id="integ"><h2>INTEGRAÇÕES (N8N, MAKE...)</h2><p class="empty pixel">Carregando...</p></section>
       <section class="panel"><h2>CONEXÃO (APP / DOMÍNIO)</h2>
         <p class="dim" style="font-size:18px">Deixe vazio para usar o mesmo servidor. Num app mobile, aponte para o seu domínio (ex.: https://studio.seudominio.com).</p>
         <div class="field"><label for="apibase">URL base da API</label>
@@ -50,7 +51,8 @@ export async function render(el, _p, ctx) {
   };
   await loadCurve();
   const push = pushPanel(el.querySelector("#push"));
-  await push.draw();
+  const integ = integrationsPanel(el.querySelector("#integ"));
+  await Promise.all([push.draw(), integ.draw()]);
 
   el.addEventListener("click", async (e) => {
     try {
@@ -69,6 +71,7 @@ export async function render(el, _p, ctx) {
         toast("Senha trocada!", "xp");
       }
       if (await push.click(e)) return;
+      if (await integ.click(e)) return;
       if (e.target.closest("[data-api]")) {
         const v = el.querySelector("#apibase").value.trim();
         v ? localStorage.setItem("studio.apiBase", v) : localStorage.removeItem("studio.apiBase");
@@ -203,6 +206,89 @@ function pushPanel(box) {
       await draw(); return true;
     }
     if (t.closest("[data-push-types]")) { await typesModal(); await draw(); return true; }
+    return false;
+  };
+
+  return { draw, click };
+}
+
+
+// ---------------------------------------------------------------- chaves de integração (n8n, Make...)
+function integrationsPanel(box) {
+  let st = null;
+  const apiRoot = () => `${(localStorage.getItem("studio.apiBase") || location.origin).replace(/\/$/, "")}/api`;
+
+  const draw = async () => {
+    try { st = await api.get("/integrations"); }
+    catch (err) { box.innerHTML = `<h2>INTEGRAÇÕES (N8N, MAKE...)</h2><p class="empty">${esc(err.message)}</p>`; return; }
+    const label = Object.fromEntries(st.scopes.map((x) => [x.key, x.label]));
+    box.innerHTML = `<h2>INTEGRAÇÕES (N8N, MAKE...)</h2>
+      <p class="dim" style="font-size:18px;margin-top:0">Uma chave deixa o n8n (ou Make, Zapier) criar coisas no Studio em seu nome,
+        só no que você liberar. O que ela fizer aparece no Correio com "via nome-da-chave". Até ${st.rate_per_min} chamadas por minuto.</p>
+      <div class="row" style="gap:6px"><button class="btn sm primary" data-integ-new>+ Nova chave</button></div>
+      ${st.keys.length ? `<ul class="list" style="margin-top:10px">${st.keys.map((k) => `<li>
+        <div class="grow"><div class="title">🔑 ${esc(k.name)} <code>${esc(k.prefix)}…</code>
+          ${k.revoked ? `<span class="badge lock">revogada</span>` : ""}</div>
+          <small class="dim">${k.scopes.map((x) => esc(label[x] || x)).join(" · ")}</small>
+          <small class="dim">Criada ${esc(fmtDateTime(k.created_at))}${k.last_used_at ? ` · último uso ${esc(fmtDateTime(k.last_used_at))} · ${k.uses} chamada(s)` : " · nunca usada"}</small></div>
+        ${k.revoked ? "" : `<button class="btn sm ghost" data-integ-revoke="${k.id}" aria-label="Revogar ${esc(k.name)}">Revogar</button>`}</li>`).join("")}</ul>`
+        : `<p class="empty" style="margin-top:10px">Nenhuma chave criada.</p>`}`;
+  };
+
+  const showToken = (k) => modal({
+    title: "Chave criada", wide: true,
+    body: `<p><b>Copie agora:</b> este token não aparece de novo. Guarde-o nas credenciais do n8n, nunca em planilhas ou mensagens.</p>
+      <div class="field"><label for="integ-token">Token</label><input id="integ-token" readonly value="${esc(k.token)}"></div>
+      <h3>NO N8N</h3>
+      <p class="dim" style="font-size:18px">Nó <b>HTTP Request</b> · Authentication: <b>Header Auth</b> com
+        Name <code>Authorization</code> e Value <code>Bearer</code> + espaço + o token. Exemplos:</p>
+      <ul class="list">
+        <li><div class="grow"><div class="title">Testar a chave</div><small><code>GET ${esc(apiRoot())}/integrations/me</code></small></div></li>
+        ${k.scopes.includes("notify") ? `<li><div class="grow"><div class="title">Aviso no Correio</div>
+          <small><code>POST ${esc(apiRoot())}/integrations/notify</code> · JSON <code>{"title": "Fluxo terminou", "body": "detalhes"}</code></small></div></li>` : ""}
+        ${k.scopes.includes("tasks:create") ? `<li><div class="grow"><div class="title">Nova tarefa</div>
+          <small><code>POST ${esc(apiRoot())}/tasks</code> · JSON <code>{"title": "Revisar roteiro", "channel_id": 1}</code></small></div></li>` : ""}
+        ${k.scopes.includes("ideas:create") ? `<li><div class="grow"><div class="title">Nova ideia</div>
+          <small><code>POST ${esc(apiRoot())}/ideas</code> · JSON <code>{"title": "Tema sugerido"}</code></small></div></li>` : ""}
+        ${k.scopes.includes("items:create") ? `<li><div class="grow"><div class="title">Novo item de produção</div>
+          <small><code>POST ${esc(apiRoot())}/items</code> · JSON <code>{"title": "Vídeo novo", "channel_id": 1}</code></small></div></li>` : ""}
+        ${k.scopes.includes("channels:read") ? `<li><div class="grow"><div class="title">Lista de canais (IDs)</div>
+          <small><code>GET ${esc(apiRoot())}/channels</code></small></div></li>` : ""}
+      </ul>`,
+    actions: [
+      { label: "Copiar token", cls: "gold", onClick: async () => {
+        try { await navigator.clipboard.writeText(k.token); toast("Token copiado"); }
+        catch { document.querySelector("#integ-token")?.select(); toast("Selecionado: use Ctrl+C"); }
+        return false;
+      } },
+      { label: "Já guardei", cls: "primary", value: true }],
+  });
+
+  const create = async () => {
+    const fields = [
+      { name: "name", label: "Nome (ex.: n8n)", value: "n8n", required: true, maxlength: 60, full: true },
+      ...st.scopes.map((x) => ({ name: `scope_${x.key}`, label: x.label, type: "checkbox", value: x.key !== "items:create", full: true })),
+    ];
+    const k = await formModal({
+      title: "Nova chave de integração", submitLabel: "Criar chave", fields,
+      onSubmit: (d) => api.post("/integrations", {
+        name: d.name, scopes: st.scopes.map((x) => x.key).filter((key) => d[`scope_${key}`]) }),
+    });
+    if (k && k.token) { await draw(); await showToken(k); }
+  };
+
+  const click = async (e) => {
+    const t = e.target;
+    if (t.closest("[data-integ-new]")) { await create(); return true; }
+    const rv = t.closest("[data-integ-revoke]");
+    if (rv) {
+      const k = st.keys.find((x) => x.id === Number(rv.dataset.integRevoke));
+      if (await confirmBox(`Revogar a chave "${k?.name}"? O que usa ela (n8n...) para de funcionar na hora.`, "Revogar")) {
+        await api.post(`/integrations/${rv.dataset.integRevoke}/revoke`, {});
+        toast("Chave revogada"); await draw();
+      }
+      return true;
+    }
     return false;
   };
 

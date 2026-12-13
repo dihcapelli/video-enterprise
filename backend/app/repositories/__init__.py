@@ -156,6 +156,7 @@ class SettingRepo(Repository[m.AppSetting]):
 
 
 __all__ = [
+    "IntegrationKeyRepo",
     "AgentRepo",
     "AgentRunRepo",
     "ChannelPerformanceRepo",
@@ -190,4 +191,8 @@ class NotificationPrefRepo(Repository[m.NotificationPref]):
 
 class PushSubscriptionRepo(Repository[m.PushSubscription]):
     model = m.PushSubscription
+
+
+class IntegrationKeyRepo(Repository[m.IntegrationKey]):
+    model = m.IntegrationKey
 
