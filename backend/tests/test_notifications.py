@@ -101,3 +101,51 @@ def test_grouping_read_and_prefs(client):
     assert client.get("/api/notifications").status_code == 200
     client.headers.pop("Authorization")
     assert client.get("/api/notifications").status_code == 401
+
+
+def _titles(client):
+    return [n["title"] + " | " + (n.get("body") or "") for n in client.get("/api/notifications").json()["items"]]
+
+
+def test_task_edit_notifies_creator_and_assignee_not_team(client):
+    """Diogo (o diretor "Teste" da fixture) cria e atribui a Daisuke; os dois seguem editando e cada um é avisado da edição do outro.
+    O resto do time não recebe."""
+    from conftest import PASSWORD, login_as
+
+    diogo = client.get("/api/me").json()["director"]["id"]
+    dai = client.post("/api/directors", json={"name": "Daisuke", "password": PASSWORD}).json()["id"]
+    outro = client.post("/api/directors", json={"name": "Outro", "password": PASSWORD}).json()["id"]
+    ch = client.post("/api/channels", json={"name": "Time do Diogo", "director_id": diogo}).json()
+    client.post(f"/api/channels/{ch['id']}/collaborators", json={"director_id": outro})
+    t = client.post("/api/tasks", json={"title": "Configuração LLM", "description": "Execução local",
+                                        "director_id": dai, "channel_id": ch["id"]}).json()
+
+    login_as(client, dai)
+    assert client.patch(f"/api/tasks/{t['id']}", json={"description": "Execução local\nAPI"}).status_code == 200
+
+    login_as(client, diogo)
+    assert any('Daisuke editou a tarefa "Configuração LLM"' in x and "descrição" in x for x in _titles(client))
+    # depois da edição do responsável, o dono continua editando
+    assert client.patch(f"/api/tasks/{t['id']}", json={"priority": "high"}).status_code == 200
+
+    login_as(client, dai)
+    assert any('Teste editou a tarefa "Configuração LLM"' in x and "prioridade" in x for x in _titles(client))
+    # o responsável não reatribui
+    assert client.patch(f"/api/tasks/{t['id']}", json={"director_id": diogo}).status_code == 403
+
+    login_as(client, outro)
+    assert not any("editou a tarefa" in x for x in _titles(client))
+
+
+def test_task_edit_notice_can_be_turned_off(client):
+    from conftest import PASSWORD, login_as
+
+    diogo = client.get("/api/me").json()["director"]["id"]
+    dai = client.post("/api/directors", json={"name": "Daisuke", "password": PASSWORD}).json()["id"]
+    t = client.post("/api/tasks", json={"title": "T", "director_id": dai}).json()
+    r = client.put("/api/notifications/prefs", json={"prefs": {"task_updated": False}})
+    assert r.status_code in (200, 204), r.text
+    login_as(client, dai)
+    client.patch(f"/api/tasks/{t['id']}", json={"description": "x"})
+    login_as(client, diogo)
+    assert not any("editou a tarefa" in x for x in _titles(client))
