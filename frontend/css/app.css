@@ -104,7 +104,8 @@ small, .dim { color: var(--ink-dim); }
 }
 @media (hover: hover) { .btn:hover { background: var(--line); } .btn.primary:hover { background: #3b9a62; } }
 .btn:active { transform: translate(2px, 2px); box-shadow: inset 3px 3px 0 rgba(0,0,0,.35); }
-.btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
+.btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline-color: var(--gold); box-shadow: 0 0 0 3px var(--gold); }
 .btn.primary { background: #2f7d4f; }
 .btn.gold { background: #a07b12; }
 .btn.danger { background: #8a2b35; }
@@ -116,8 +117,14 @@ small, .dim { color: var(--ink-dim); }
 label { display: block; font-family: var(--font-pixel); font-size: 8px; color: var(--ink-dim); margin-bottom: 6px; text-transform: uppercase; }
 input, select, textarea {
   width: 100%; font-family: var(--font-body); font-size: 21px; color: var(--ink);
-  background: var(--bg); border: var(--px) solid #000; box-shadow: inset 0 0 0 2px var(--line);
-  padding: 6px 8px; border-radius: 0;
+  background: var(--bg);
+  /* Moldura = borda preta + linha interna, as duas DENTRO da borda (a linha é um outline pintado
+     sobre a parte de dentro da borda). Assim o texto rolado de uma caixa de texto para na linha e
+     nunca passa por cima dela (com box-shadow inset, a linha ficava no espaço interno e o texto
+     rolava por cima). Espaço interno 2px menor para o conteúdo ficar no mesmo lugar. */
+  border: calc(var(--px) + 2px) solid #000;
+  outline: 2px solid var(--line); outline-offset: calc(-1 * var(--px) - 2px);
+  padding: 4px 6px; border-radius: 0;
   max-width: 100%; /* nomes longos não esticam a caixa além da tela */
 }
 .row > select, .row > input { min-width: 0; }
@@ -126,6 +133,9 @@ input, select, textarea {
 select { text-overflow: ellipsis; }
 textarea { min-height: 80px; resize: vertical; }
 input[type="color"] { padding: 2px; height: 42px; }
+/* Caixinhas e seletor de cor não rolam texto: sem a linha interna. */
+input[type="checkbox"], input[type="radio"], input[type="color"] { outline: none; border-width: var(--px); }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible, input[type="color"]:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; box-shadow: none; }
 .field { margin-bottom: 12px; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 12px; }
 .check { display: flex; align-items: center; gap: 8px; font-family: var(--font-body); font-size: 20px; color: var(--ink); text-transform: none; }
@@ -227,7 +237,7 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 
 /* ---------- pipelines ---------- */
 .stage-row { display: grid; grid-template-columns: 28px 1fr 80px 80px minmax(170px, 260px) auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 2px dashed #2c3a66; }
-.stage-row input, .stage-row select { padding: 3px 6px; font-size: 19px; }
+.stage-row input, .stage-row select { padding: 1px 4px; font-size: 19px; }
 .stage-n { font-family: var(--font-pixel); font-size: 9px; color: var(--gold); }
 .pipe-flow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 17px; }
 .pipe-flow span { background: var(--bg); padding: 2px 6px; border: 2px solid #000; }
@@ -245,6 +255,10 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 /* ---------- modal / toast ---------- */
 .modal-back { position: fixed; inset: 0; background: rgba(5,8,16,.78); z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .modal { width: min(640px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+/* A janela rola: a moldura interna vira outline para o conteúdo passar por baixo dela. */
+.modal.panel { box-shadow: 6px 6px 0 rgba(0,0,0,.45); border-width: calc(2 * var(--px)); padding: calc(16px - var(--px));
+  outline: var(--px) solid var(--line); outline-offset: calc(-2 * var(--px)); }
+.modal.panel.hi { outline-color: var(--line-hi); }
 .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .toasts { position: fixed; right: 16px; bottom: calc(86px + var(--safe-b)); z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
 .toast { pointer-events: none; font-family: var(--font-pixel); font-size: 9px; background: var(--panel); border: var(--px) solid #000; box-shadow: inset 0 0 0 2px var(--line-hi), 4px 4px 0 rgba(0,0,0,.5); padding: 12px 14px; animation: pop .25s steps(4); max-width: 320px; line-height: 1.6; }
@@ -308,8 +322,10 @@ body.no-nav .bottomnav { display: none; }
 .st-active { background: var(--green); color: #000; } .st-paused { background: var(--orange); color: #000; }
 .st-draft { background: #55607f; color: #fff; }
 .run-success { color: var(--green); } .run-error { color: var(--red); } .run-running { color: var(--gold); }
-.output { white-space: pre-wrap; word-break: break-word; background: #070b14; border: var(--px) solid #000; box-shadow: inset 0 0 0 2px var(--line);
-  padding: 10px; font-size: 18px; max-height: 420px; overflow: auto; margin: 0; }
+.output { white-space: pre-wrap; word-break: break-word; background: #070b14;
+  border: calc(var(--px) + 2px) solid #000; /* linha interna sobre a borda: o texto rolado para nela */
+  outline: 2px solid var(--line); outline-offset: calc(-1 * var(--px) - 2px);
+  padding: 8px; font-size: 18px; max-height: 420px; overflow: auto; margin: 0; }
 .tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .tpl { text-align: left; display: flex; flex-direction: column; gap: 6px; padding: 12px; cursor: pointer; background: var(--panel-2);
   border: var(--px) solid #000; color: var(--ink); font-family: var(--font-body); font-size: 18px; }
@@ -317,6 +333,8 @@ body.no-nav .bottomnav { display: none; }
 @media (hover: hover) { .tpl:hover { background: #2a3866; } }
 .tpl b { font-family: var(--font-pixel); font-size: 9px; font-weight: normal; color: var(--gold); }
 .env-row { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 2px dashed #2c3a66; font-size: 18px; }
+.env-row > * { min-width: 0; overflow-wrap: anywhere; } /* endereços longos quebram no celular */
+.env-row > :last-child { text-align: right; }
 .vars { display: flex; flex-wrap: wrap; gap: 6px; }
 .vars code { background: #070b14; border: 2px solid #000; padding: 1px 5px; font-size: 16px; cursor: pointer; color: var(--blue); }
 @media (max-width: 600px) { .dept-head { grid-template-columns: 1fr; } .bottomnav a span { font-size: 6px; } }
