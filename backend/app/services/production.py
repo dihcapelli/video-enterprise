@@ -174,6 +174,12 @@ def advance(session: Session, item_id: int, actor_id: int | None) -> dict:
     ids = [s.id for s in stages]
     idx = ids.index(it.stage_id) if it.stage_id in ids else 0
     stage = stages[idx]
+    if idx + 1 >= len(stages):
+        from . import (
+            checklist as checklist_svc,  # publicar exige o checklist de risco (se ligado)
+        )
+
+        checklist_svc.require(session, it)
 
     recipient = actor_id or it.director_id or ch.director_id
     awarded, level_up = 0, False
@@ -214,6 +220,7 @@ def back(session: Session, item_id: int) -> dict:
             raise Conflict("Item já está na primeira etapa")
         it.stage_id = ids[idx - 1]
     it.stage_entered_at = _now()
+    it.checklist_json = ""  # saiu da última etapa (ou foi reaberto): o checklist vale de novo na volta
     session.commit()
     return to_out(session, it)
 
@@ -224,6 +231,8 @@ def move(session: Session, item_id: int, stage_id: int) -> dict:
     stages, _ = _stages_for(session, it)
     if stage_id not in {s.id for s in stages}:
         raise Invalid("Etapa não pertence ao pipeline do canal")
+    if it.stage_id != stage_id or it.status == "done":
+        it.checklist_json = ""  # reposicionado/reaberto: confirma o checklist de novo ao publicar
     if it.stage_id != stage_id:
         it.stage_id = stage_id
         it.stage_entered_at = _now()

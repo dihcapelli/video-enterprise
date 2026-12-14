@@ -1,5 +1,6 @@
 class DomainError(Exception):
     status = 400
+    code: str | None = None  # identificador estável para a tela reagir (ex.: abrir o checklist)
 
     def __init__(self, message: str):
         super().__init__(message)
@@ -28,3 +29,9 @@ class Forbidden(DomainError):
 
 class TooManyAttempts(DomainError):
     status = 429
+
+
+class ChecklistRequired(Conflict):
+    """Concluir a última etapa (publicar) sem o checklist de risco confirmado."""
+
+    code = "checklist_required"

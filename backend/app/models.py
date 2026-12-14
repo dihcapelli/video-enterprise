@@ -173,6 +173,8 @@ class ProductionItem(Base):
     published_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Calendário editorial: dia em que deve ir ao ar (o prazo acima é até quando fica pronto).
     planned_publish_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    # Checklist de risco antes de publicar: respostas, quem confirmou e quando (JSON).
+    checklist_json: Mapped[str] = mapped_column(Text, default="")
     # Corte (Short/Reels/TikTok) gerado a partir de um vídeo longo: o item de origem.
     parent_id: Mapped[int | None] = mapped_column(
         ForeignKey("production_items.id", ondelete="SET NULL"), nullable=True, index=True

@@ -93,6 +93,7 @@ ADDED_COLUMNS = [
     ("notification_prefs", "push", "BOOLEAN"),
     ("production_items", "planned_publish_date", "DATE"),
     ("channel_platforms", "posts_per_week", "INTEGER"),
+    ("production_items", "checklist_json", "TEXT NOT NULL DEFAULT ''"),
     ("production_items", "parent_id", "INTEGER REFERENCES production_items(id) ON DELETE SET NULL"),
 ]
 

@@ -141,7 +141,10 @@ def create_app(auto_init: bool = True) -> FastAPI:
 
     @app.exception_handler(DomainError)
     async def _domain_error(_: Request, exc: DomainError):
-        return JSONResponse(status_code=exc.status, content={"detail": exc.message})
+        body = {"detail": exc.message}
+        if exc.code:
+            body["code"] = exc.code
+        return JSONResponse(status_code=exc.status, content=body)
 
     @app.get("/api/health", tags=["sistema"])
     def health():

@@ -499,6 +499,8 @@ class SettingsOut(BaseModel):
     due_soon_days: int
     idle_days: int = 7
     publish_risk_days: int = 2
+    checklist_on: bool = True
+    checklist_questions: str = ""
     currency: str
 
 
@@ -510,6 +512,8 @@ class SettingsPatch(BaseModel):
     due_soon_days: int | None = Field(default=None, ge=0, le=60)
     idle_days: int | None = Field(default=None, ge=1, le=90)
     publish_risk_days: int | None = Field(default=None, ge=0, le=14)
+    checklist_on: bool | None = None
+    checklist_questions: str | None = Field(default=None, max_length=4000)
     currency: str | None = Field(default=None, min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")  # ISO 4217 (BRL, USD...)
 
     @field_validator("currency")

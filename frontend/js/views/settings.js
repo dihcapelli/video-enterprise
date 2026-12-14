@@ -14,6 +14,10 @@ export async function render(el, _p, ctx) {
     { name: "publish_risk_days", label: "Calendário: vai ao ar em até N dias fora da última etapa = em risco", type: "number", min: 0, value: s.publish_risk_days },
     { name: "currency", label: "Moeda (ISO)", value: s.currency },
   ];
+  const checkFields = [
+    { name: "checklist_on", label: "Exigir o checklist ao concluir a última etapa (publicar)", type: "checkbox", value: s.checklist_on, full: true },
+    { name: "checklist_questions", label: "Perguntas (uma por linha, até 15)", type: "textarea", value: s.checklist_questions, full: true },
+  ];
   el.innerHTML = `
     <div class="crumbs"><a href="#/room">SALA DO DIRETOR</a> › AJUSTES</div>
     <div class="page-head"><h1>AJUSTES</h1></div>
@@ -23,6 +27,12 @@ export async function render(el, _p, ctx) {
         <p class="dim" style="font-size:17px">XP por etapa de produção é configurado em cada pipeline.
           Tarefas podem ter XP próprio; sem valor, usam o padrão acima.</p>
         <button class="btn primary" data-save>Salvar</button>
+      </section>
+      <section class="panel"><h2>CHECKLIST ANTES DE PUBLICAR</h2>
+        <p class="dim" style="font-size:17px;margin-top:0">Ligado, o "Concluir" da última etapa só publica depois de alguém
+          marcar cada pergunta como "ok" ou "não se aplica" (fica no histórico do item). Desligado, o Concluir funciona direto.</p>
+        <div id="chk-cfg" class="chk-cfg">${formHtml(checkFields)}</div>
+        <button class="btn primary" data-save-check>Salvar checklist</button>
       </section>
       <section class="panel"><h2>CURVA DE LEVEL</h2><div class="table-wrap" id="curve"></div></section>
       <section class="panel"><h2>MINHA SENHA</h2>
@@ -62,6 +72,11 @@ export async function render(el, _p, ctx) {
         ctx.settings = await api.patch("/settings", readForm(el.querySelector("#cfg"), fields));
         toast("Ajustes salvos");
         await Promise.all([loadCurve(), ctx.refreshHud()]);
+      }
+      if (e.target.closest("[data-save-check]")) {
+        ctx.settings = await api.patch("/settings", readForm(el.querySelector("#chk-cfg"), checkFields));
+        el.querySelector("#chk-cfg [name='checklist_questions']").value = ctx.settings.checklist_questions;
+        toast(ctx.settings.checklist_on ? "Checklist salvo (ligado)" : "Checklist salvo (desligado)");
       }
       if (e.target.closest("[data-pwd]")) {
         const f = Object.fromEntries(new FormData(el.querySelector("#pwd")));

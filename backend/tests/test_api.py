@@ -1,6 +1,6 @@
 from datetime import date, timedelta
 
-from conftest import login_as
+from conftest import advance, login_as
 
 
 def mk_director(client, name="Ana", login=True, **kw):
@@ -89,7 +89,7 @@ def test_item_advance_awards_xp_once_and_completes(client):
 
     total = stages[0]["xp_reward"]
     for st in stages[1:]:
-        r = client.post(f"/api/items/{item['id']}/advance").json()
+        r = advance(client, item["id"]).json()
         total += st["xp_reward"]
     assert r["item"]["status"] == "done"
     assert r["director"]["level"]["xp"] == total

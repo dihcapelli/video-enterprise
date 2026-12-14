@@ -145,6 +145,15 @@ No card do item longo (e na edição dele), o botão **✂** abre os cortes:
 
 O card do longo mostra quantos cortes tem (✂ 2) e cada corte mostra "corte de: …". Excluir o longo não apaga os cortes (só tira a ligação). Criar cortes é de quem edita o time; gerar a proposta também pode o responsável pelo item.
 
+### Checklist antes de publicar
+Ligado por padrão (**Ajustes → Checklist antes de publicar**). Ao clicar em **Concluir** na **última etapa** (quando o item conta como publicado), abre uma janela com as perguntas; o item só publica quando todas estiverem marcadas como **ok** ou **não se aplica**. Quem confirmou fica no histórico (💬) do item.
+
+- Perguntas padrão: originalidade, variedade entre vídeos, músicas e trechos de terceiros, personagens protegidos, fatos conferidos, declaração de conteúdo sintético e título/miniatura honestos. Dá para editar a lista em Ajustes (uma por linha, até 15).
+- Se a esteira com IA marcou `declarar_ia` (Embalagem, Plano de animação ou Publicação), a janela mostra o alerta para marcar "conteúdo alterado ou sintético" no upload.
+- A regra vale no servidor: concluir a última etapa ou aprovar a IA nela sem o checklist responde 409 (`code: checklist_required`), inclusive por integrações.
+- Se o item voltar para retrabalho (ou for reaberto), confirma de novo na próxima publicação.
+- Desligado, o Concluir funciona direto, como antes; a lista de perguntas fica guardada.
+
 ### Integrações (n8n, Make, Zapier) → Studio
 O caminho **Studio → n8n** é o agente Webhook (acima). Para o **n8n criar coisas no Studio**, use uma chave de integração:
 

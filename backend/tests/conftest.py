@@ -48,3 +48,14 @@ def client():
         login_as(c, c.post("/api/directors", json={"name": "Teste", "password": PASSWORD}).json()["id"])
         yield c
     engine.dispose()
+
+
+def advance(client, item_id: int):
+    """Conclui a etapa como a tela faz: se for publicar e o servidor pedir o checklist, confirma tudo "ok"."""
+    r = client.post(f"/api/items/{item_id}/advance")
+    if r.status_code == 409 and r.json().get("code") == "checklist_required":
+        st = client.get(f"/api/items/{item_id}/checklist").json()
+        ok = client.post(f"/api/items/{item_id}/checklist", json={"answers": [{"q": q, "a": "ok"} for q in st["questions"]]})
+        assert ok.status_code == 200, ok.text
+        r = client.post(f"/api/items/{item_id}/advance")
+    return r

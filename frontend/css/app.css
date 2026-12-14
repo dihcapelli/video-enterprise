@@ -730,3 +730,15 @@ h3.day { font-family: var(--font-pixel); font-size: 8px; color: var(--ink-dim); 
 .clip-of { display: block; color: var(--purple); font-size: 16px; margin: -2px 0 4px; overflow-wrap: anywhere; }
 .chips label.chip { display: inline-flex; align-items: center; gap: 4px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---------------------------------------------------------------- Checklist antes de publicar */
+.chk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; counter-reset: chk; }
+.chk { counter-increment: chk; border: 2px solid var(--line); background: var(--bg-2); padding: 8px 10px;
+  display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.chk-q { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.chk-q::before { content: counter(chk) ". "; color: var(--ink-dim); }
+.chk-a { display: flex; gap: 6px; flex: none; }
+.chk.done.ok { border-color: var(--green); }
+.chk.done.na { border-color: var(--gold); }
+.chk-go { justify-content: flex-end; margin-top: 10px; }
+.chk-cfg textarea { min-height: 220px; }

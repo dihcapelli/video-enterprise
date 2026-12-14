@@ -46,7 +46,8 @@ async function talkModal(it) {
     <h3>HISTÓRICO</h3>
     ${data.history.length ? `<ul class="list">${data.history.map((h) => `<li><div class="grow">
       <small>${fmtDateTime(h.created_at)} · ${esc(h.author)} ${esc(h.label)}</small>
-      ${h.from_stage || h.to_stage ? `<div class="dim">${esc(h.from_stage || "—")} → ${esc(h.to_stage || "concluído")}</div>` : ""}
+      ${h.action === "checklist" ? `<div class="dim">${esc(h.to_stage)}</div>`
+        : h.from_stage || h.to_stage ? `<div class="dim">${esc(h.from_stage || "—")} → ${esc(h.to_stage || "concluído")}</div>` : ""}
     </div></li>`).join("")}</ul>` : `<p class="empty" style="padding:8px">Sem registros (itens criados antes do histórico).</p>`}`;
   let changed = false;
   await modal({

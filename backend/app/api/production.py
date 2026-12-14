@@ -1,17 +1,21 @@
 """Rotas: canais/perfis, pipelines, itens de produção."""
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, BackgroundTasks
+from pydantic import BaseModel, Field
 
 from .. import schemas as s
 from ..services import channels as channels_svc
+from ..services import checklist as checklist_svc
 from ..services import events as ev
 from ..services import item_talk as talk
+from ..services import performance as perf_svc
 from ..services import permissions as perm
 from ..services import pipelines as pipelines_svc
 from ..services import platforms as platforms_svc
 from ..services import production as production_svc
-from ..services import performance as perf_svc
 from ..services import stage_ai
 from .deps import DB, Me
 
@@ -318,6 +322,26 @@ def advance_item(item_id: int, db: DB, me: Me):
     return out
 
 
+class ChecklistAnswer(BaseModel):
+    q: str = Field(max_length=200)
+    a: Literal["ok", "na"]
+
+
+class ChecklistIn(BaseModel):
+    answers: list[ChecklistAnswer] = Field(max_length=15)
+
+
+@router.get("/items/{item_id}/checklist", tags=["produção"])
+def item_checklist(item_id: int, db: DB, me: Me):
+    return checklist_svc.state(db, item_id)
+
+
+@router.post("/items/{item_id}/checklist", tags=["produção"])
+def confirm_checklist(item_id: int, body: ChecklistIn, db: DB, me: Me):
+    perm.require_item(db, me, item_id)
+    return checklist_svc.confirm(db, item_id, me, [a.model_dump() for a in body.answers])
+
+
 @router.post("/items/{item_id}/back", response_model=s.ItemOut, tags=["produção"])
 def back_item(item_id: int, db: DB, me: Me):
     it = perm.require_item(db, me, item_id)
@@ -444,5 +468,7 @@ def stage_output_discard(output_id: int, db: DB, me: Me):
 def stage_output_approve(output_id: int, body: s.ApproveIn, db: DB, me: Me):
     """Aprova a versão (com a escolha da ideia/título/thumb) e conclui a etapa, como o "Concluir"."""
     o = _require_output(db, me, output_id)
+    # Aprovar na última etapa publica o item: o checklist vem antes de gravar a aprovação.
+    checklist_svc.require(db, production_svc.get(db, o.item_id))
     stage_ai.approve(db, output_id, me, body.choice, body.use_title, body.keep_others)
     return advance_item(o.item_id, db, me)
