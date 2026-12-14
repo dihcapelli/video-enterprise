@@ -711,3 +711,22 @@ h3.day { font-family: var(--font-pixel); font-size: 8px; color: var(--ink-dim); 
   .cal-wd { display: inline; }
   .cal-ev small { white-space: normal; }
 }
+
+/* ---------------------------------------------------------------- Cortes (Shorts/Reels/TikTok) */
+.clip-warn { margin-top: 0; padding: 8px 10px; border: 2px solid var(--orange); color: var(--orange); background: #2a2214; }
+.clip-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 12px; }
+.clip-label { font-family: var(--font-pixel); font-size: 8px; color: var(--ink-dim); text-transform: uppercase; }
+.clip-go { justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.clip-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.clip { border: 2px solid var(--line); background: var(--bg-2); padding: 8px 10px; position: relative; }
+.clip.off { opacity: .5; }
+.clip.off .field, .clip.off .clip-meta { display: none; }
+.clip.off::after { content: "não será criado"; color: var(--ink-dim); font-size: 17px; }
+.clip-on { display: flex; align-items: center; gap: 6px; font-size: 18px; cursor: pointer; margin-bottom: 4px; }
+.clip-on input { width: 20px; height: 20px; flex: none; }
+.clip-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 12px; }
+.clip textarea { min-height: 120px; }
+.clip-meta { font-size: 16px; margin: 0; }
+.clip-of { display: block; color: var(--purple); font-size: 16px; margin: -2px 0 4px; overflow-wrap: anywhere; }
+.chips label.chip { display: inline-flex; align-items: center; gap: 4px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

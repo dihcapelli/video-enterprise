@@ -310,6 +310,9 @@ class ItemOut(ORM):
     published_url_short: str = ""
     published_at: date | None = None
     planned_publish_date: date | None = None
+    parent_id: int | None = None
+    parent_title: str = ""
+    clips: int = 0
     format: str = ""
     comments: int = 0
     alerts: list[dict] = Field(default_factory=list)

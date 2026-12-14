@@ -136,6 +136,15 @@ Clicar num item abre a edição; clicar num dia vazio cria um item já com a dat
 - **Canal sem publicar:** a plataforma passou da meta (dias entre publicações + 1 de folga) ou, sem meta, dos dias definidos em Ajustes (padrão 7). Plataformas que nunca publicaram e não têm meta não avisam. Repete no máximo 1 vez por semana.
 - **Publicação em risco:** item planejado para os próximos dias (padrão 2, em Ajustes) fora da última etapa ou bloqueado. Avisa 1 vez por data planejada.
 
+### Cortes: do vídeo longo para Shorts, Reels e TikTok
+No card do item longo (e na edição dele), o botão **✂** abre os cortes:
+
+1. Escolha quantos (1 a 5), a duração (30, 45, 60 ou 90 s), as plataformas e as datas (1º corte em tal dia, os seguintes a cada N dias).
+2. A IA lê o **Roteiro aprovado** na esteira e o briefing do canal e propõe cada corte com título, gancho dos 3 primeiros segundos, roteiro curto, trecho de origem, texto na tela e chamada para o longo. Motores, em ordem: API do Claude (`ANTHROPIC_API_KEY`) → Motor LLM (ex.: Groq) → manual (copiar o prompt para o claude.ai e colar a resposta). O prompt fica em `backend/app/prompts/salas/cortes.md`.
+3. Revise, edite ou desmarque e clique em **Criar**. Cada corte vira um item do mesmo time, formato Short, com o roteiro no briefing, a data "Publicar em" (aparece no Calendário) e começando na **etapa seguinte ao Roteiro**.
+
+O card do longo mostra quantos cortes tem (✂ 2) e cada corte mostra "corte de: …". Excluir o longo não apaga os cortes (só tira a ligação). Criar cortes é de quem edita o time; gerar a proposta também pode o responsável pelo item.
+
 ### Integrações (n8n, Make, Zapier) → Studio
 O caminho **Studio → n8n** é o agente Webhook (acima). Para o **n8n criar coisas no Studio**, use uma chave de integração:
 

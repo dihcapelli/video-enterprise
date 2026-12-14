@@ -2,6 +2,7 @@
 import { api } from "../api.js";
 import { LABELS, alertDot, confirmBox, esc, fmtDate, fmtDateTime, formModal, modal, pfChip, prioBadge, statusBadge, toast, toastErr } from "../ui.js";
 import { advanceItem, alertsList, directorOptions, itemAlertsHtml, lockBadge, toggleBlock, worstLevel } from "./shared.js";
+import { clipsModal } from "./clips.js";
 import { FORMAT_OPTIONS, stageWorkModal } from "./stage_ai.js";
 
 export function itemForm(ctx, it = {}, platforms = []) {
@@ -86,6 +87,7 @@ function card(it, ctx, isFirst, platforms, stage) {
   const ro = it.can_edit === false;
   return `<article class="card ${lvl} ${ro ? "ro" : ""}" ${ro || !CAN_DRAG ? "" : 'draggable="true"'} data-item="${it.id}">
     <div class="card-title">${it.blocked ? "⛔ " : ""}${esc(it.title)}</div>
+    ${it.parent_id ? `<small class="clip-of" title="Corte gerado a partir deste item">✂ corte de: ${esc(it.parent_title || "item excluído")}</small>` : ""}
     <div class="row" style="gap:6px">${pfChip(pf || null)} ${prioBadge(it.priority)}
       <small>${it.director_id ? esc(ctx.directorName(it.director_id)) : "sem resp."}</small>
       ${it.due_date ? `<small>· ${fmtDate(it.due_date)}</small>` : ""}</div>
@@ -96,11 +98,16 @@ function card(it, ctx, isFirst, platforms, stage) {
       <button class="btn sm" data-move="${it.id}" title="Mover para outra etapa (sem XP)">⇄</button>
       <button class="btn sm ${it.blocked ? "gold" : ""}" data-block="${it.id}">${it.blocked ? "Desbloquear" : "Bloquear"}</button>
       <button class="btn sm ghost" data-edit="${it.id}" aria-label="Editar">✎</button>
+      ${it.parent_id ? "" : `<button class="btn sm ${it.clips ? "gold" : ""}" data-clips="${it.id}" title="Gerar cortes (Shorts, Reels, TikTok) deste vídeo">✂${it.clips ? ` ${it.clips}` : ""}</button>`}
       ${aiBtn(it, stage)}
       ${talkBtn(it)}
     </div>`}
   </article>`;
 }
+
+/** Botão "✂ Cortes" na edição do item (só em itens que não são cortes). Fecha a edição se criar cortes. */
+const clipAction = (it) => (it.parent_id ? [] : [{ label: it.clips ? `✂ Cortes (${it.clips})` : "✂ Cortes", cls: "",
+  onClick: async () => ((await clipsModal(it.id)) ? true : false) }]);
 
 /** Editar um item fora do quadro (ex.: no Calendário). Devolve true se algo mudou. */
 export async function editItemModal(ctx, itemId) {
@@ -111,7 +118,7 @@ export async function editItemModal(ctx, itemId) {
     return false;
   }
   return formModal({ title: "Editar item", fields: itemForm(ctx, it, platforms),
-    extraActions: [{ label: "Excluir", cls: "danger", onClick: async () => {
+    extraActions: [...clipAction(it), { label: "Excluir", cls: "danger", onClick: async () => {
       if (!(await confirmBox(`Excluir "${it.title}"?`, "Excluir"))) return false;
       await api.del(`/items/${it.id}`); return true; } }],
     onSubmit: (d) => api.patch(`/items/${it.id}`, d) });
@@ -252,10 +259,12 @@ export async function render(el, params, ctx) {
         if (await talkModal(find(t.closest("[data-talk]").dataset.talk))) load();
       } else if (t.closest("[data-block]")) {
         if (await toggleBlock(find(t.closest("[data-block]").dataset.block))) load();
+      } else if (t.closest("[data-clips]")) {
+        if (await clipsModal(Number(t.closest("[data-clips]").dataset.clips))) load();
       } else if (t.closest("[data-edit]")) {
         const it = find(t.closest("[data-edit]").dataset.edit);
         const ok = await formModal({ title: "Editar item", fields: itemForm(ctx, it, el._platforms),
-          extraActions: [{ label: "Excluir", cls: "danger", onClick: async () => {
+          extraActions: [...clipAction(it), { label: "Excluir", cls: "danger", onClick: async () => {
             if (!(await confirmBox(`Excluir "${it.title}"?`, "Excluir"))) return false;
             await api.del(`/items/${it.id}`); return true; } }],
           onSubmit: (d) => api.patch(`/items/${it.id}`, d) });

@@ -13,6 +13,7 @@ from . import __version__
 from .api import agents as agents_api
 from .api import (
     calendar,
+    clips,
     core,
     enterprise,
     ideas,
@@ -150,7 +151,7 @@ def create_app(auto_init: bool = True) -> FastAPI:
     # Demais módulos exigem diretor logado em todas as rotas (visualização inclusive).
     app.include_router(core.router, prefix="/api")
     for r in (production.router, results.router, ideas.router, radar.router, management.router, agents_api.router, llm.router,
-              notifications_api.router, enterprise.router, integrations.router, calendar.router):
+              notifications_api.router, enterprise.router, integrations.router, calendar.router, clips.router):
         app.include_router(r, prefix="/api", dependencies=[Depends(require_login)])
 
     if settings.serve_frontend and FRONTEND_DIR.exists():
