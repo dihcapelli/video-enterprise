@@ -53,7 +53,10 @@ _T = {
     "item_comment": ("Comentário em item", "times", ("time", "pessoa"), True, "Alguém comenta num item de um time seu ou atribuído a você"),
     # ---- tarefas (times)
     "task_created": ("Nova tarefa no time", "times", ("time",), True, "Alguém cria uma tarefa num time seu"),
-    "task_updated": ("Tarefa editada", "times", ("time", "pessoa"), False, "Uma tarefa de um time seu é editada"),
+    # Só quem está envolvido (quem criou e o responsável), ligado por padrão: o time todo a cada
+    # vírgula alterada vira excesso de aviso.
+    "task_updated": ("Tarefa editada", "times", ("pessoa",), True,
+                     "Uma tarefa que você criou ou da qual é responsável é editada por outra pessoa"),
     "task_done": ("Tarefa concluída", "times", ("time", "pessoa"), True, "Uma tarefa é concluída"),
     "task_reopened": ("Tarefa reaberta", "times", ("time", "pessoa"), True, "Uma tarefa concluída é reaberta"),
     "task_deleted": ("Tarefa excluída", "times", ("time", "pessoa"), True, "Uma tarefa é excluída"),
