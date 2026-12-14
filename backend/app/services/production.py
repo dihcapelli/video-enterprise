@@ -36,7 +36,7 @@ def to_out(session: Session, item: ProductionItem, cfg: dict | None = None, comm
     data = {c: getattr(item, c) for c in (
         "id", "channel_id", "platform_id", "stage_id", "title", "description", "director_id", "priority",
         "due_date", "blocked", "blocked_reason", "status", "stage_entered_at", "created_at",
-        "completed_at", "published_url", "published_url_short", "published_at", "format")}
+        "completed_at", "published_url", "published_url_short", "published_at", "format", "planned_publish_date")}
     data["published_url"] = data["published_url"] or ""
     data["published_url_short"] = data["published_url_short"] or ""
     data["format"] = data["format"] or ""

@@ -4,7 +4,7 @@ import { LABELS, alertDot, confirmBox, esc, fmtDate, fmtDateTime, formModal, mod
 import { advanceItem, alertsList, directorOptions, itemAlertsHtml, lockBadge, toggleBlock, worstLevel } from "./shared.js";
 import { FORMAT_OPTIONS, stageWorkModal } from "./stage_ai.js";
 
-function itemForm(ctx, it = {}, platforms = []) {
+export function itemForm(ctx, it = {}, platforms = []) {
   return [
     { name: "title", label: "Título", value: it.title, required: true, full: true },
     { name: "platform_id", label: "Plataforma", type: "select", numeric: true, value: it.platform_id ?? "",
@@ -12,7 +12,8 @@ function itemForm(ctx, it = {}, platforms = []) {
     { name: "director_id", label: "Responsável", type: "select", numeric: true, value: it.director_id ?? "",
       options: directorOptions(ctx, "— do canal —") },
     { name: "priority", label: "Prioridade", type: "select", value: it.priority || "medium", options: Object.entries(LABELS.priority) },
-    { name: "due_date", label: "Prazo de publicação", type: "date", value: it.due_date },
+    { name: "due_date", label: "Prazo (pronto até)", type: "date", value: it.due_date },
+    { name: "planned_publish_date", label: "Publicar em", type: "date", value: it.planned_publish_date },
     { name: "format", label: "Formato", type: "select", value: it.format || "", options: FORMAT_OPTIONS },
     { name: "description", label: "Notas / briefing", type: "textarea", value: it.description },
     // Depois de publicado (só na edição): link do conteúdo no ar e a data em que foi ao ar.
@@ -101,6 +102,28 @@ function card(it, ctx, isFirst, platforms, stage) {
   </article>`;
 }
 
+/** Editar um item fora do quadro (ex.: no Calendário). Devolve true se algo mudou. */
+export async function editItemModal(ctx, itemId) {
+  const it = await api.get(`/items/${itemId}`);
+  const platforms = await api.get(`/channels/${it.channel_id}/platforms`);
+  if (!it.can_edit) {
+    toast("Só o time do canal ou o responsável pelo item pode editar.");
+    return false;
+  }
+  return formModal({ title: "Editar item", fields: itemForm(ctx, it, platforms),
+    extraActions: [{ label: "Excluir", cls: "danger", onClick: async () => {
+      if (!(await confirmBox(`Excluir "${it.title}"?`, "Excluir"))) return false;
+      await api.del(`/items/${it.id}`); return true; } }],
+    onSubmit: (d) => api.patch(`/items/${it.id}`, d) });
+}
+
+/** Novo item já com canal e data de publicação (Calendário). */
+export async function newItemModal(ctx, channelId, pre = {}) {
+  const platforms = await api.get(`/channels/${channelId}/platforms`);
+  return formModal({ title: "Novo item de produção", fields: itemForm(ctx, pre, platforms), submitLabel: "Criar",
+    onSubmit: (d) => api.post("/items", { ...d, channel_id: channelId }) });
+}
+
 export async function render(el, params, ctx) {
   const channels = (await api.get("/channels")).filter((c) => c.status !== "archived");
   if (!channels.length) {
@@ -129,7 +152,7 @@ export async function render(el, params, ctx) {
     el.innerHTML = `
       <div class="page-head">
         <h1>PRODUÇÃO</h1>
-        <div class="row"><a class="btn ghost" href="#/pipelines">Pipelines</a>${ch.can_edit === false ? lockBadge(`Só o responsável pelo time e os collabs editam. Você vê tudo.`) : `<button class="btn primary" data-new>+ Novo item</button>`}</div>
+        <div class="row"><a class="btn ghost" href="#/calendar">📅 Calendário</a><a class="btn ghost" href="#/pipelines">Pipelines</a>${ch.can_edit === false ? lockBadge(`Só o responsável pelo time e os collabs editam. Você vê tudo.`) : `<button class="btn primary" data-new>+ Novo item</button>`}</div>
       </div>
       <nav class="channel-tabs" aria-label="Canais">
         ${channels.map((c) => `<a class="btn sm ${c.id === channelId ? "active" : ""}" href="#/production/${c.id}">

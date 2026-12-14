@@ -32,6 +32,8 @@ const ICONS = {
          "KBBBBBBKGK", "KBBBBBBKKK", "KKKKKKKKKK", ".K......K.", ".........."],
   flow: ["KKKK......", "KGGK......", "KGGKKKKK..", "KKKK...K..", ".......K..",
          "......KKKK", "......KYYK", "......KYYK", "......KKKK", ".........."],
+  cal:  ["KKKKKKKKKK", "KRKRRRRKRK", "KRRRRRRRRK", "KKKKKKKKKK", "KWWWWWWWWK",
+         "KWAWAWAWWK", "KWWWWWWWWK", "KWAWAWGGWK", "KWWWWWGGWK", "KKKKKKKKKK"],
   coin: ["...KKKK...", "..KYYYYK..", ".KYYWYYYK.", ".KYWYYYOK.", ".KYWYYYOK.",
          ".KYYYYYOK.", ".KYYYYOOK.", "..KYOOOK..", "...KKKK...", ".........."],
   mega: ["......KK..", ".....KRK..", "...KKRRK..", "KKKRRRRK.W", "KWKRRRRK..",

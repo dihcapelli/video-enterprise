@@ -156,6 +156,7 @@ class PlatformIn(InModel):
     url: str = Field(default="", max_length=300)
     status: ChannelStatus = "active"
     notes: str = ""
+    posts_per_week: int | None = Field(default=None, ge=1, le=50)
 
 
 class PlatformPatch(BaseModel):
@@ -164,6 +165,7 @@ class PlatformPatch(BaseModel):
     url: str | None = Field(default=None, max_length=300)
     status: ChannelStatus | None = None
     notes: str | None = None
+    posts_per_week: int | None = Field(default=None, ge=0, le=50)  # 0 = sem meta
 
 
 class PlatformOut(BaseModel):
@@ -177,6 +179,7 @@ class PlatformOut(BaseModel):
     notes: str
     position: int
     active_items: int = 0
+    posts_per_week: int | None = None
 
 
 class ChannelIn(InModel):
@@ -258,6 +261,7 @@ class ItemIn(InModel):
     director_id: int | None = None
     priority: Priority = "medium"
     due_date: date | None = None
+    planned_publish_date: date | None = None
     stage_id: int | None = None
     format: ItemFormat = ""
 
@@ -274,6 +278,7 @@ class ItemPatch(BaseModel):
     published_url: str | None = Field(default=None, max_length=300)
     published_url_short: str | None = Field(default=None, max_length=300)
     published_at: date | None = None
+    planned_publish_date: date | None = None
     format: ItemFormat | None = None
 
 
@@ -304,6 +309,7 @@ class ItemOut(ORM):
     published_url: str = ""
     published_url_short: str = ""
     published_at: date | None = None
+    planned_publish_date: date | None = None
     format: str = ""
     comments: int = 0
     alerts: list[dict] = Field(default_factory=list)
@@ -488,6 +494,8 @@ class SettingsOut(BaseModel):
     level_growth: float
     stall_days: int
     due_soon_days: int
+    idle_days: int = 7
+    publish_risk_days: int = 2
     currency: str
 
 
@@ -497,6 +505,8 @@ class SettingsPatch(BaseModel):
     level_growth: float | None = Field(default=None, ge=1.0, le=3.0)
     stall_days: int | None = Field(default=None, ge=1, le=365)
     due_soon_days: int | None = Field(default=None, ge=0, le=60)
+    idle_days: int | None = Field(default=None, ge=1, le=90)
+    publish_risk_days: int | None = Field(default=None, ge=0, le=14)
     currency: str | None = Field(default=None, min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")  # ISO 4217 (BRL, USD...)
 
     @field_validator("currency")

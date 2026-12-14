@@ -11,6 +11,8 @@ DEFAULTS: dict[str, object] = {
     "level_growth": 1.25,  # cada level exige 25% a mais que o anterior
     "stall_days": 5,  # item sem movimentação há N dias = "parado"
     "due_soon_days": 2,  # prazo vencendo em até N dias = aviso
+    "idle_days": 7,  # calendário: plataforma sem meta e sem publicar há N dias = aviso
+    "publish_risk_days": 2,  # calendário: vai ao ar em até N dias e não está na última etapa = em risco
     "currency": "BRL",
 }
 

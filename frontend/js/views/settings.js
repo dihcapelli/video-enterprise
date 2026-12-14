@@ -10,6 +10,8 @@ export async function render(el, _p, ctx) {
     { name: "level_growth", label: "Crescimento por level (1.0–3.0)", type: "number", step: "0.05", min: 1, value: s.level_growth },
     { name: "stall_days", label: "Dias sem movimento = parado", type: "number", min: 1, value: s.stall_days },
     { name: "due_soon_days", label: "Avisar prazo com N dias", type: "number", min: 0, value: s.due_soon_days },
+    { name: "idle_days", label: "Calendário: dias sem publicar = aviso (plataformas sem meta)", type: "number", min: 1, value: s.idle_days },
+    { name: "publish_risk_days", label: "Calendário: vai ao ar em até N dias fora da última etapa = em risco", type: "number", min: 0, value: s.publish_risk_days },
     { name: "currency", label: "Moeda (ISO)", value: s.currency },
   ];
   el.innerHTML = `

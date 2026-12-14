@@ -260,6 +260,11 @@ def list_items(db: DB, me: Me, channel_id: int | None = None, director_id: int |
     return perm.mark_items(db, me, production_svc.list_items(db, channel_id, director_id, status or None))
 
 
+@router.get("/items/{item_id}", response_model=s.ItemOut, tags=["produção"])
+def get_item(item_id: int, db: DB, me: Me):
+    return perm.mark_items(db, me, [production_svc.to_out(db, production_svc.get(db, item_id))])[0]
+
+
 @router.post("/items", response_model=s.ItemOut, status_code=201, tags=["produção"])
 def create_item(body: s.ItemIn, db: DB, me: Me):
     perm.require_channel(db, me, body.channel_id)

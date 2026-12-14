@@ -663,3 +663,51 @@ h3.day { font-family: var(--font-pixel); font-size: 8px; color: var(--ink-dim); 
   .mbox-name { font-size: 7px; }
   .mbox-n { font-size: 10px; }
 }
+
+/* ---------------------------------------------------------------- Calendário editorial */
+.cal-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.cal-title { margin: 0 0 0 6px; text-transform: uppercase; }
+.cal-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 12px; margin-bottom: 8px; align-items: end; }
+.cal-filters .field { margin: 0; min-width: 0; }
+.cal-filters .cal-check { display: flex; align-items: center; gap: 8px; font-size: 18px; color: var(--ink); padding-bottom: 8px; cursor: pointer; }
+.cal-filters .cal-check input { width: 22px; height: 22px; flex: none; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 10px; font-size: 18px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-head { font-family: var(--font-pixel); font-size: 8px; color: var(--ink-dim); text-align: center; padding: 4px 0; }
+.cal-day { min-height: 104px; min-width: 0; background: var(--bg); border: 2px solid var(--line); padding: 4px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
+.cal-grid.week .cal-day { min-height: 220px; }
+.cal-day:hover { border-color: var(--line-hi); }
+.cal-day.out { opacity: .45; }
+.cal-day.today { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.cal-dn { font-size: 18px; color: var(--ink-dim); }
+.cal-day.today .cal-dn { color: var(--gold); }
+.cal-wd { display: none; }
+.cal-ev { font: inherit; font-size: 16px; line-height: 1.15; text-align: left; width: 100%; min-width: 0; padding: 2px 4px; cursor: pointer;
+  color: var(--ink); background: #141b33; border: 2px solid var(--line); border-left-width: 5px; display: block; }
+.cal-ev .cal-ev-t { display: inline; overflow-wrap: anywhere; }
+.cal-ev small { display: block; color: var(--ink-dim); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-ev.static { width: auto; display: inline-block; cursor: default; }
+.cal-ev.pub { border-left-color: var(--green); }
+.cal-ev.plan.ok { border-left-color: var(--blue); }
+.cal-ev.plan.risk { border-left-color: var(--orange); background: #2a2214; }
+.cal-ev.plan.late { border-left-color: var(--red); background: #2c1418; }
+.cal-ev.due { border-left-color: var(--ink-dim); color: var(--ink-dim); border-style: dashed; border-left-style: solid; }
+.cal-more { align-self: flex-start; }
+.cal-const td, .cal-const th { text-align: center; white-space: nowrap; }
+.cal-const td:first-child, .cal-const th:first-child { text-align: left; }
+.cal-k { display: inline-block; min-width: 44px; padding: 1px 6px; border: 2px solid var(--line); font-size: 18px; }
+.cal-k small { color: var(--ink-dim); font-size: 14px; }
+.cal-k.ok { border-color: var(--green); color: var(--green); }
+.cal-k.gap { border-color: var(--red); color: var(--red); }
+.cal-k.warn { border-color: var(--orange); color: var(--orange); }
+.cal-k.cur { box-shadow: 0 0 0 2px var(--gold); }
+/* Celular: a grade vira uma lista de dias (só os dias com algo, mais hoje). */
+@media (max-width: 700px) {
+  .cal-grid { display: block; }
+  .cal-head { display: none; }
+  .cal-day { min-height: 0; margin-bottom: 6px; }
+  .cal-grid.week .cal-day { min-height: 0; }
+  .cal-day.empty:not(.today), .cal-day.out { display: none; }
+  .cal-wd { display: inline; }
+  .cal-ev small { white-space: normal; }
+}

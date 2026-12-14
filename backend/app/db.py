@@ -91,6 +91,8 @@ ADDED_COLUMNS = [
     ("radar_searches", "min_ratio_short", "FLOAT NOT NULL DEFAULT 10"),
     ("radar_searches", "ai_check", "BOOLEAN NOT NULL DEFAULT TRUE"),
     ("notification_prefs", "push", "BOOLEAN"),
+    ("production_items", "planned_publish_date", "DATE"),
+    ("channel_platforms", "posts_per_week", "INTEGER"),
 ]
 
 

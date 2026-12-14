@@ -7,6 +7,7 @@ const VIEWS = {
   office: () => import("./views/office.js"),
   room: () => import("./views/room.js"),
   production: () => import("./views/production.js"),
+  calendar: () => import("./views/calendar.js"),
   channels: () => import("./views/channels.js"),
   pipelines: () => import("./views/pipelines.js"),
   module: () => import("./views/module.js"),
@@ -100,7 +101,7 @@ async function route(revalidate = false) {
   $(".brand").setAttribute("href", ent ? "#/enterprise" : "#/room");
   $(".brand-text").innerHTML = ent ? "ENTER<b>PRISE</b>" : "STUDIO<b>16</b>";
   $$("#bottomnav-ent a").forEach((a) => a.classList.toggle("on", a.dataset.entnav === (params[0] === "company" ? "companies" : params[0] || "home")));
-  $$("#bottomnav a").forEach((a) => a.classList.toggle("on", a.dataset.nav === view));
+  $$("#bottomnav a").forEach((a) => a.classList.toggle("on", a.dataset.nav === (view === "calendar" ? "production" : view)));
   if (!revalidate) { renderHud(); refreshMail(); }
 
   // Novo nó a cada rota: descarta listeners da tela anterior.

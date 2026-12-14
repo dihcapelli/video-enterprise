@@ -14,6 +14,8 @@ MODULES = [
      "desc": "Avisos dos seus times, atribuições e gerais"},
     {"key": "production", "label": "Produção", "icon": "film", "route": "#/production",
      "desc": "Pipelines e quadros dos canais/perfis"},
+    {"key": "calendar", "label": "Calendário", "icon": "cal", "route": "#/calendar",
+     "desc": "Publicações planejadas, no ar e constância"},
     {"key": "channels", "label": "Canais", "icon": "tv", "route": "#/channels",
      "desc": "Canais/perfis, nichos, tags e status"},
     {"key": "pipelines", "label": "Pipelines", "icon": "flow", "route": "#/pipelines",

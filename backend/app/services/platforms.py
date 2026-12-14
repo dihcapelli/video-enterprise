@@ -26,6 +26,7 @@ def to_out(p: ChannelPlatform) -> dict:
     return {
         "id": p.id, "channel_id": p.channel_id, "platform": p.platform, "label": label(p),
         "handle": p.handle, "url": p.url, "status": p.status, "notes": p.notes, "position": p.position,
+        "posts_per_week": p.posts_per_week,
     }
 
 
@@ -66,7 +67,10 @@ def create(session: Session, channel_id: int, data: dict, commit: bool = True) -
 
 def update(session: Session, platform_id: int, data: dict) -> ChannelPlatform:
     p = get(session, platform_id)
+    ppw = data.pop("posts_per_week", None)
     PlatformRepo(session).update(p, **{k: v for k, v in data.items() if v is not None})
+    if ppw is not None:  # 0 = tirar a meta de constância
+        p.posts_per_week = ppw or None
     _sync_primary(session, p.channel_id)
     session.commit()
     return p
