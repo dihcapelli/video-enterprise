@@ -1,6 +1,7 @@
 """Comentários nos itens, linha do tempo das etapas e link publicado."""
 from datetime import date
 
+from conftest import advance
 from test_auth_permissions import as_, setup_two
 
 
@@ -46,13 +47,13 @@ def test_history_and_published_link(client):
     client.post(f"/api/items/{it['id']}/advance")
     client.post(f"/api/items/{it['id']}/back")
     client.post(f"/api/items/{it['id']}/move", json={"stage_id": stages[-1]["id"]})
-    out = client.post(f"/api/items/{it['id']}/advance").json()["item"]
+    out = advance(client, it["id"]).json()["item"]
     assert out["status"] == "done" and out["published_at"] == date.today().isoformat()
 
     hist = client.get(f"/api/items/{it['id']}/thread").json()["history"]
-    assert [h["action"] for h in hist] == ["finished", "moved", "back", "advanced", "created"]
-    assert hist[3]["from_stage"] == stages[0]["name"] and hist[3]["to_stage"] == stages[1]["name"]
-    assert hist[2]["from_stage"] == stages[1]["name"] and hist[2]["to_stage"] == stages[0]["name"]
+    assert [h["action"] for h in hist] == ["finished", "checklist", "moved", "back", "advanced", "created"]
+    assert hist[4]["from_stage"] == stages[0]["name"] and hist[4]["to_stage"] == stages[1]["name"]
+    assert hist[3]["from_stage"] == stages[1]["name"] and hist[3]["to_stage"] == stages[0]["name"]
 
     # link publicado: só endereço completo; vazio limpa
     r = client.patch(f"/api/items/{it['id']}", json={"published_url": "youtube.com/watch?v=x"})

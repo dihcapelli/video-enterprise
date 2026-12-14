@@ -21,6 +21,7 @@ ACTIONS = {
     "moved": "moveu o item",
     "reopened": "reabriu o item",
     "renamed": "trocou o título",
+    "checklist": "confirmou o checklist antes de publicar",
 }
 
 

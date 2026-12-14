@@ -11,12 +11,25 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .api import agents as agents_api
-from .api import core, enterprise, ideas, integrations, llm, management, production, radar, results
+from .api import (
+    calendar,
+    clips,
+    core,
+    enterprise,
+    ideas,
+    integrations,
+    llm,
+    management,
+    production,
+    radar,
+    results,
+)
 from .api import notifications as notifications_api
 from .api.deps import require_login
 from .config import FRONTEND_DIR, settings
 from .db import SessionLocal, init_db
 from .services import agents, performance, platforms, seed
+from .services import calendar as calendar_svc
 from .services import radar as radar_svc
 from .services.errors import DomainError
 
@@ -50,6 +63,13 @@ async def agent_scheduler(session_factory=SessionLocal, every: float = 30.0) -> 
                     performance.run_daily(session)
             except Exception:
                 log.exception("Falha na coleta diária do YouTube")
+            # Calendário: constância e publicações em risco, 1 vez por dia.
+            try:
+                if calendar_svc.daily_due(session):
+                    calendar_svc.run_daily(session)
+            except Exception:
+                session.rollback()
+                log.exception("Falha na conferência diária do calendário")
             # Radar: retoma pesquisas na fila, interrompidas (Studio fechado) ou pausadas por cota que já zerou.
             try:
                 todo = radar_svc.pending(session) if performance.yt_svc.api_key() else []
@@ -121,7 +141,10 @@ def create_app(auto_init: bool = True) -> FastAPI:
 
     @app.exception_handler(DomainError)
     async def _domain_error(_: Request, exc: DomainError):
-        return JSONResponse(status_code=exc.status, content={"detail": exc.message})
+        body = {"detail": exc.message}
+        if exc.code:
+            body["code"] = exc.code
+        return JSONResponse(status_code=exc.status, content=body)
 
     @app.get("/api/health", tags=["sistema"])
     def health():
@@ -131,7 +154,7 @@ def create_app(auto_init: bool = True) -> FastAPI:
     # Demais módulos exigem diretor logado em todas as rotas (visualização inclusive).
     app.include_router(core.router, prefix="/api")
     for r in (production.router, results.router, ideas.router, radar.router, management.router, agents_api.router, llm.router,
-              notifications_api.router, enterprise.router, integrations.router):
+              notifications_api.router, enterprise.router, integrations.router, calendar.router, clips.router):
         app.include_router(r, prefix="/api", dependencies=[Depends(require_login)])
 
     if settings.serve_frontend and FRONTEND_DIR.exists():

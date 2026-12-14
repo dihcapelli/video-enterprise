@@ -33,6 +33,8 @@ const platformForm = (p = {}) => [
   { name: "handle", label: "Perfil / @", value: p.handle, emptyAs: "", placeholder: "@meucanal" },
   { name: "url", label: "Link", value: p.url, emptyAs: "", placeholder: "https://..." },
   { name: "status", label: "Status", type: "select", value: p.status || "active", options: Object.entries(LABELS.status) },
+  { name: "posts_per_week", label: "Meta: publicações por semana", type: "number", min: 1, max: 50, value: p.posts_per_week ?? "",
+    placeholder: "vazio = sem meta", ...(p.id ? { emptyAs: 0 } : {}) },
   { name: "notes", label: "Notas da plataforma", type: "textarea", value: p.notes, emptyAs: "" },
 ];
 
@@ -237,7 +239,8 @@ async function renderDept(el, id, ctx) {
     { name: "platform_id", label: "Plataforma", type: "select", numeric: true, value: pid ?? "",
       options: [["", "— geral (todas) —"], ...S().c.platforms.map((p) => [p.id, p.label])] },
     { name: "priority", label: "Prioridade", type: "select", value: "medium", options: Object.entries(LABELS.priority) },
-    { name: "due_date", label: "Prazo", type: "date" },
+    { name: "due_date", label: "Prazo (pronto até)", type: "date" },
+    { name: "planned_publish_date", label: "Publicar em", type: "date" },
     { name: "description", label: "Briefing", type: "textarea" },
   ];
 

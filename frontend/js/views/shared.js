@@ -2,6 +2,7 @@
 import { api } from "../api.js";
 import { directorSvg } from "../avatar.js";
 import { LABELS, alertDot, confirmBox, esc, fmtDate, formModal, modal, prioBadge, toastErr, today, xpFeedback } from "../ui.js";
+import { withChecklist } from "./checklist.js";
 
 const PRIO_OPTS = Object.entries(LABELS.priority);
 
@@ -129,8 +130,9 @@ export function worstLevel(alerts) {
 }
 
 export async function advanceItem(id, ctx) {
-  const res = await api.post(`/items/${id}/advance`);
-  xpFeedback(res, () => ctx.refreshHud());
+  // Na última etapa (publicar), o servidor pode pedir o checklist de risco antes.
+  const res = await withChecklist(Number(id), () => api.post(`/items/${id}/advance`));
+  if (res) xpFeedback(res, () => ctx.refreshHud());
   return res;
 }
 

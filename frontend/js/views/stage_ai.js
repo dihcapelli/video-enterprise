@@ -2,6 +2,7 @@
 // (copiar prompt → claude.ai → colar resposta), feedback, edição e aprovação (conclui a etapa + XP).
 import { api } from "../api.js";
 import { confirmBox, esc, fmtDateTime, formModal, modal, toast, toastErr, xpFeedback } from "../ui.js";
+import { withChecklist } from "./checklist.js";
 
 const STATUS = {
   running: ["RODANDO", "info"], draft: ["RASCUNHO", ""], approved: ["APROVADA", "count"],
@@ -183,7 +184,8 @@ export async function stageWorkModal(itemId, ctx) {
             const choice = Object.fromEntries(["ideia", "titulo", "thumb"].map((n) => [n, pick(n)]).filter(([, x]) => x !== undefined));
             const useTitle = mod.querySelector("[data-use-title]")?.checked ?? false;
             const keepOthers = mod.querySelector("[data-keep-others]")?.checked ?? true;
-            const res = await api.post(`/stage-outputs/${v.id}/approve`, { choice, use_title: useTitle, keep_others: keepOthers });
+            const res = await withChecklist(itemId, () => api.post(`/stage-outputs/${v.id}/approve`, { choice, use_title: useTitle, keep_others: keepOthers }));
+            if (!res) return; // checklist cancelado: a versão continua em rascunho
             xpFeedback(res, () => ctx.refreshHud());
             toast(`✓ ${esc(w.stage.name)} aprovada`, "xp");
             changed = true;

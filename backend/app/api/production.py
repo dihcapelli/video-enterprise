@@ -1,17 +1,21 @@
 """Rotas: canais/perfis, pipelines, itens de produção."""
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, BackgroundTasks
+from pydantic import BaseModel, Field
 
 from .. import schemas as s
 from ..services import channels as channels_svc
+from ..services import checklist as checklist_svc
 from ..services import events as ev
 from ..services import item_talk as talk
+from ..services import performance as perf_svc
 from ..services import permissions as perm
 from ..services import pipelines as pipelines_svc
 from ..services import platforms as platforms_svc
 from ..services import production as production_svc
-from ..services import performance as perf_svc
 from ..services import stage_ai
 from .deps import DB, Me
 
@@ -260,6 +264,11 @@ def list_items(db: DB, me: Me, channel_id: int | None = None, director_id: int |
     return perm.mark_items(db, me, production_svc.list_items(db, channel_id, director_id, status or None))
 
 
+@router.get("/items/{item_id}", response_model=s.ItemOut, tags=["produção"])
+def get_item(item_id: int, db: DB, me: Me):
+    return perm.mark_items(db, me, [production_svc.to_out(db, production_svc.get(db, item_id))])[0]
+
+
 @router.post("/items", response_model=s.ItemOut, status_code=201, tags=["produção"])
 def create_item(body: s.ItemIn, db: DB, me: Me):
     perm.require_channel(db, me, body.channel_id)
@@ -311,6 +320,26 @@ def advance_item(item_id: int, db: DB, me: Me):
     ev.level_up(db, out)
     perm.mark_items(db, me, [out["item"]])
     return out
+
+
+class ChecklistAnswer(BaseModel):
+    q: str = Field(max_length=200)
+    a: Literal["ok", "na"]
+
+
+class ChecklistIn(BaseModel):
+    answers: list[ChecklistAnswer] = Field(max_length=15)
+
+
+@router.get("/items/{item_id}/checklist", tags=["produção"])
+def item_checklist(item_id: int, db: DB, me: Me):
+    return checklist_svc.state(db, item_id)
+
+
+@router.post("/items/{item_id}/checklist", tags=["produção"])
+def confirm_checklist(item_id: int, body: ChecklistIn, db: DB, me: Me):
+    perm.require_item(db, me, item_id)
+    return checklist_svc.confirm(db, item_id, me, [a.model_dump() for a in body.answers])
 
 
 @router.post("/items/{item_id}/back", response_model=s.ItemOut, tags=["produção"])
@@ -439,5 +468,7 @@ def stage_output_discard(output_id: int, db: DB, me: Me):
 def stage_output_approve(output_id: int, body: s.ApproveIn, db: DB, me: Me):
     """Aprova a versão (com a escolha da ideia/título/thumb) e conclui a etapa, como o "Concluir"."""
     o = _require_output(db, me, output_id)
+    # Aprovar na última etapa publica o item: o checklist vem antes de gravar a aprovação.
+    checklist_svc.require(db, production_svc.get(db, o.item_id))
     stage_ai.approve(db, output_id, me, body.choice, body.use_title, body.keep_others)
     return advance_item(o.item_id, db, me)

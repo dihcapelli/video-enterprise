@@ -5,7 +5,7 @@ O foco é produtividade e gestão. A única coisa "de jogo" é **XP e Level**: c
 tarefas e etapas de produção dá XP, e o level mostra o volume de entregas.
 
 - **Escritório** como tela inicial: vista de cima com as salas dos diretores (trancadas por senha), o **Correio & Mural** (uma caixa de correio por diretor com os avisos não lidos e o mural com seus últimos avisos) e os times trabalhando no salão.
-- **Correio / Quadro de avisos** (`#/mail`, ícone de carta no topo com contador): atualizações dos times sob sua responsabilidade ou em collab, o que foi atribuído a você e avisos gerais. Filtros por categoria, marcar como lido, limpar lidos. A aba **Tipos de aviso** lista os 35 gatilhos (o que dispara, quem recebe) e deixa ligar/desligar cada um: base para parametrizar os triggers.
+- **Correio / Quadro de avisos** (`#/mail`, ícone de carta no topo com contador): atualizações dos times sob sua responsabilidade ou em collab, o que foi atribuído a você e avisos gerais. Filtros por categoria, marcar como lido, limpar lidos. A aba **Tipos de aviso** lista os 37 gatilhos (o que dispara, quem recebe) e deixa ligar/desligar cada um: base para parametrizar os triggers.
 - **Diretores sem limite (botão "Contratar diretor")**, cada um com **personagem customizável** (corpo, pele, cabelo e cor, olhos e cor, boca, barba, roupa superior/inferior e cores, calçado, acessório) e **Sala do Diretor**.
 - **Enterprise (CRM comercial)**: ícone ao lado de Escritório/Sair abre um ambiente à parte com empresas Target, contatos e organograma do cliente.
 - **Permissões**: todos veem tudo; só o diretor responsável pelo time (ou quem ele atribuiu a um item/tarefa) edita.
@@ -120,6 +120,39 @@ Menu **TI & IA** → **+ Novo agente** → escolha um modelo pronto (gerador de 
 | Trabalhador (Ollama/API) | Agente do orquestrador: plano, ferramentas autorizadas e loop de execução (ver abaixo) |
 
 O resultado pode virar **nota** ou **tarefa** num módulo. Agentes com intervalo rodam sozinhos enquanto o Studio estiver aberto. Chaves e tokens **nunca** são gravados no banco: só o nome da variável de ambiente.
+
+### Calendário editorial (`#/calendar`)
+Atalho na Produção e no Menu da Diretoria. Visão de **mês** ou **semana**, com filtros por time, plataforma e responsável:
+
+- ✅ **publicado** (data em que foi ao ar; se o item foi concluído sem essa data, o dia em que foi concluído);
+- 📅 **planejado** pelo campo **"Publicar em"** do item, com cor de risco: em risco (vai ao ar em até N dias e não chegou à última etapa, ou está bloqueado) e atrasado (a data passou e não foi publicado);
+- ⏳ prazo de produção, opcional ("Prazo" é até quando fica pronto; "Publicar em" é quando vai ao ar).
+
+Clicar num item abre a edição; clicar num dia vazio cria um item já com a data. No celular a grade vira uma lista de dias.
+
+**Constância:** em cada plataforma do time dá para definir a **meta de publicações por semana** (Canais → time → ✎ na plataforma). O calendário mostra, semana a semana, publicados + planejados contra a meta e marca os buracos.
+
+**Avisos (1 vez por dia, enquanto o servidor está acordado):**
+- **Canal sem publicar:** a plataforma passou da meta (dias entre publicações + 1 de folga) ou, sem meta, dos dias definidos em Ajustes (padrão 7). Plataformas que nunca publicaram e não têm meta não avisam. Repete no máximo 1 vez por semana.
+- **Publicação em risco:** item planejado para os próximos dias (padrão 2, em Ajustes) fora da última etapa ou bloqueado. Avisa 1 vez por data planejada.
+
+### Cortes: do vídeo longo para Shorts, Reels e TikTok
+No card do item longo (e na edição dele), o botão **✂** abre os cortes:
+
+1. Escolha quantos (1 a 5), a duração (30, 45, 60 ou 90 s), as plataformas e as datas (1º corte em tal dia, os seguintes a cada N dias).
+2. A IA lê o **Roteiro aprovado** na esteira e o briefing do canal e propõe cada corte com título, gancho dos 3 primeiros segundos, roteiro curto, trecho de origem, texto na tela e chamada para o longo. Motores, em ordem: API do Claude (`ANTHROPIC_API_KEY`) → Motor LLM (ex.: Groq) → manual (copiar o prompt para o claude.ai e colar a resposta). O prompt fica em `backend/app/prompts/salas/cortes.md`.
+3. Revise, edite ou desmarque e clique em **Criar**. Cada corte vira um item do mesmo time, formato Short, com o roteiro no briefing, a data "Publicar em" (aparece no Calendário) e começando na **etapa seguinte ao Roteiro**.
+
+O card do longo mostra quantos cortes tem (✂ 2) e cada corte mostra "corte de: …". Excluir o longo não apaga os cortes (só tira a ligação). Criar cortes é de quem edita o time; gerar a proposta também pode o responsável pelo item.
+
+### Checklist antes de publicar
+Ligado por padrão (**Ajustes → Checklist antes de publicar**). Ao clicar em **Concluir** na **última etapa** (quando o item conta como publicado), abre uma janela com as perguntas; o item só publica quando todas estiverem marcadas como **ok** ou **não se aplica**. Quem confirmou fica no histórico (💬) do item.
+
+- Perguntas padrão: originalidade, variedade entre vídeos, músicas e trechos de terceiros, personagens protegidos, fatos conferidos, declaração de conteúdo sintético e título/miniatura honestos. Dá para editar a lista em Ajustes (uma por linha, até 15).
+- Se a esteira com IA marcou `declarar_ia` (Embalagem, Plano de animação ou Publicação), a janela mostra o alerta para marcar "conteúdo alterado ou sintético" no upload.
+- A regra vale no servidor: concluir a última etapa ou aprovar a IA nela sem o checklist responde 409 (`code: checklist_required`), inclusive por integrações.
+- Se o item voltar para retrabalho (ou for reaberto), confirma de novo na próxima publicação.
+- Desligado, o Concluir funciona direto, como antes; a lista de perguntas fica guardada.
 
 ### Integrações (n8n, Make, Zapier) → Studio
 O caminho **Studio → n8n** é o agente Webhook (acima). Para o **n8n criar coisas no Studio**, use uma chave de integração:

@@ -8,6 +8,7 @@ import pytest
 from app.models import now as utcnow
 from app.services import performance as perf
 from app.services import youtube as yt
+from conftest import advance
 
 
 def iso(dt: datetime) -> str:
@@ -169,7 +170,7 @@ def test_collect_results_snapshot_and_highlight(client, monkeypatch):
 
     # selo no quadro (concluídos)
     client.post(f"/api/items/{a['id']}/move", json={"stage_id": client.get(f"/api/channels/{ch['id']}/board").json()["columns"][-1]["stage"]["id"]})
-    client.post(f"/api/items/{a['id']}/advance")
+    advance(client, a["id"])
     done = client.get(f"/api/channels/{ch['id']}/board").json()["done"]
     assert done[-1]["performance"] == {"ratio": 5.0, "band": "destaque", "parcial": False}
     assert done[-1]["published_at"] == perf.today_br(utcnow() - timedelta(days=10)).isoformat()  # data lida do YouTube

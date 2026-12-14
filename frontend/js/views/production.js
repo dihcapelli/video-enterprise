@@ -2,9 +2,10 @@
 import { api } from "../api.js";
 import { LABELS, alertDot, confirmBox, esc, fmtDate, fmtDateTime, formModal, modal, pfChip, prioBadge, statusBadge, toast, toastErr } from "../ui.js";
 import { advanceItem, alertsList, directorOptions, itemAlertsHtml, lockBadge, toggleBlock, worstLevel } from "./shared.js";
+import { clipsModal } from "./clips.js";
 import { FORMAT_OPTIONS, stageWorkModal } from "./stage_ai.js";
 
-function itemForm(ctx, it = {}, platforms = []) {
+export function itemForm(ctx, it = {}, platforms = []) {
   return [
     { name: "title", label: "Título", value: it.title, required: true, full: true },
     { name: "platform_id", label: "Plataforma", type: "select", numeric: true, value: it.platform_id ?? "",
@@ -12,7 +13,8 @@ function itemForm(ctx, it = {}, platforms = []) {
     { name: "director_id", label: "Responsável", type: "select", numeric: true, value: it.director_id ?? "",
       options: directorOptions(ctx, "— do canal —") },
     { name: "priority", label: "Prioridade", type: "select", value: it.priority || "medium", options: Object.entries(LABELS.priority) },
-    { name: "due_date", label: "Prazo de publicação", type: "date", value: it.due_date },
+    { name: "due_date", label: "Prazo (pronto até)", type: "date", value: it.due_date },
+    { name: "planned_publish_date", label: "Publicar em", type: "date", value: it.planned_publish_date },
     { name: "format", label: "Formato", type: "select", value: it.format || "", options: FORMAT_OPTIONS },
     { name: "description", label: "Notas / briefing", type: "textarea", value: it.description },
     // Depois de publicado (só na edição): link do conteúdo no ar e a data em que foi ao ar.
@@ -44,7 +46,8 @@ async function talkModal(it) {
     <h3>HISTÓRICO</h3>
     ${data.history.length ? `<ul class="list">${data.history.map((h) => `<li><div class="grow">
       <small>${fmtDateTime(h.created_at)} · ${esc(h.author)} ${esc(h.label)}</small>
-      ${h.from_stage || h.to_stage ? `<div class="dim">${esc(h.from_stage || "—")} → ${esc(h.to_stage || "concluído")}</div>` : ""}
+      ${h.action === "checklist" ? `<div class="dim">${esc(h.to_stage)}</div>`
+        : h.from_stage || h.to_stage ? `<div class="dim">${esc(h.from_stage || "—")} → ${esc(h.to_stage || "concluído")}</div>` : ""}
     </div></li>`).join("")}</ul>` : `<p class="empty" style="padding:8px">Sem registros (itens criados antes do histórico).</p>`}`;
   let changed = false;
   await modal({
@@ -85,6 +88,7 @@ function card(it, ctx, isFirst, platforms, stage) {
   const ro = it.can_edit === false;
   return `<article class="card ${lvl} ${ro ? "ro" : ""}" ${ro || !CAN_DRAG ? "" : 'draggable="true"'} data-item="${it.id}">
     <div class="card-title">${it.blocked ? "⛔ " : ""}${esc(it.title)}</div>
+    ${it.parent_id ? `<small class="clip-of" title="Corte gerado a partir deste item">✂ corte de: ${esc(it.parent_title || "item excluído")}</small>` : ""}
     <div class="row" style="gap:6px">${pfChip(pf || null)} ${prioBadge(it.priority)}
       <small>${it.director_id ? esc(ctx.directorName(it.director_id)) : "sem resp."}</small>
       ${it.due_date ? `<small>· ${fmtDate(it.due_date)}</small>` : ""}</div>
@@ -95,10 +99,37 @@ function card(it, ctx, isFirst, platforms, stage) {
       <button class="btn sm" data-move="${it.id}" title="Mover para outra etapa (sem XP)">⇄</button>
       <button class="btn sm ${it.blocked ? "gold" : ""}" data-block="${it.id}">${it.blocked ? "Desbloquear" : "Bloquear"}</button>
       <button class="btn sm ghost" data-edit="${it.id}" aria-label="Editar">✎</button>
+      ${it.parent_id ? "" : `<button class="btn sm ${it.clips ? "gold" : ""}" data-clips="${it.id}" title="Gerar cortes (Shorts, Reels, TikTok) deste vídeo">✂${it.clips ? ` ${it.clips}` : ""}</button>`}
       ${aiBtn(it, stage)}
       ${talkBtn(it)}
     </div>`}
   </article>`;
+}
+
+/** Botão "✂ Cortes" na edição do item (só em itens que não são cortes). Fecha a edição se criar cortes. */
+const clipAction = (it) => (it.parent_id ? [] : [{ label: it.clips ? `✂ Cortes (${it.clips})` : "✂ Cortes", cls: "",
+  onClick: async () => ((await clipsModal(it.id)) ? true : false) }]);
+
+/** Editar um item fora do quadro (ex.: no Calendário). Devolve true se algo mudou. */
+export async function editItemModal(ctx, itemId) {
+  const it = await api.get(`/items/${itemId}`);
+  const platforms = await api.get(`/channels/${it.channel_id}/platforms`);
+  if (!it.can_edit) {
+    toast("Só o time do canal ou o responsável pelo item pode editar.");
+    return false;
+  }
+  return formModal({ title: "Editar item", fields: itemForm(ctx, it, platforms),
+    extraActions: [...clipAction(it), { label: "Excluir", cls: "danger", onClick: async () => {
+      if (!(await confirmBox(`Excluir "${it.title}"?`, "Excluir"))) return false;
+      await api.del(`/items/${it.id}`); return true; } }],
+    onSubmit: (d) => api.patch(`/items/${it.id}`, d) });
+}
+
+/** Novo item já com canal e data de publicação (Calendário). */
+export async function newItemModal(ctx, channelId, pre = {}) {
+  const platforms = await api.get(`/channels/${channelId}/platforms`);
+  return formModal({ title: "Novo item de produção", fields: itemForm(ctx, pre, platforms), submitLabel: "Criar",
+    onSubmit: (d) => api.post("/items", { ...d, channel_id: channelId }) });
 }
 
 export async function render(el, params, ctx) {
@@ -129,7 +160,7 @@ export async function render(el, params, ctx) {
     el.innerHTML = `
       <div class="page-head">
         <h1>PRODUÇÃO</h1>
-        <div class="row"><a class="btn ghost" href="#/pipelines">Pipelines</a>${ch.can_edit === false ? lockBadge(`Só o responsável pelo time e os collabs editam. Você vê tudo.`) : `<button class="btn primary" data-new>+ Novo item</button>`}</div>
+        <div class="row"><a class="btn ghost" href="#/calendar">📅 Calendário</a><a class="btn ghost" href="#/pipelines">Pipelines</a>${ch.can_edit === false ? lockBadge(`Só o responsável pelo time e os collabs editam. Você vê tudo.`) : `<button class="btn primary" data-new>+ Novo item</button>`}</div>
       </div>
       <nav class="channel-tabs" aria-label="Canais">
         ${channels.map((c) => `<a class="btn sm ${c.id === channelId ? "active" : ""}" href="#/production/${c.id}">
@@ -229,10 +260,12 @@ export async function render(el, params, ctx) {
         if (await talkModal(find(t.closest("[data-talk]").dataset.talk))) load();
       } else if (t.closest("[data-block]")) {
         if (await toggleBlock(find(t.closest("[data-block]").dataset.block))) load();
+      } else if (t.closest("[data-clips]")) {
+        if (await clipsModal(Number(t.closest("[data-clips]").dataset.clips))) load();
       } else if (t.closest("[data-edit]")) {
         const it = find(t.closest("[data-edit]").dataset.edit);
         const ok = await formModal({ title: "Editar item", fields: itemForm(ctx, it, el._platforms),
-          extraActions: [{ label: "Excluir", cls: "danger", onClick: async () => {
+          extraActions: [...clipAction(it), { label: "Excluir", cls: "danger", onClick: async () => {
             if (!(await confirmBox(`Excluir "${it.title}"?`, "Excluir"))) return false;
             await api.del(`/items/${it.id}`); return true; } }],
           onSubmit: (d) => api.patch(`/items/${it.id}`, d) });

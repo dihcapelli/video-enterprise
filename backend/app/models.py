@@ -135,6 +135,8 @@ class ChannelPlatform(Base):
     notes: Mapped[str] = mapped_column(Text, default="")
     position: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    # Meta de constância no calendário: publicações por semana nesta plataforma (None = sem meta).
+    posts_per_week: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class ProductionItem(Base):
@@ -169,6 +171,14 @@ class ProductionItem(Base):
     published_url: Mapped[str] = mapped_column(String(300), default="")  # link do vídeo (ou do longo)
     published_url_short: Mapped[str] = mapped_column(String(300), default="")  # Short de um item longo+short
     published_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Calendário editorial: dia em que deve ir ao ar (o prazo acima é até quando fica pronto).
+    planned_publish_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    # Checklist de risco antes de publicar: respostas, quem confirmou e quando (JSON).
+    checklist_json: Mapped[str] = mapped_column(Text, default="")
+    # Corte (Short/Reels/TikTok) gerado a partir de um vídeo longo: o item de origem.
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("production_items.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
 
 class ItemComment(Base):

@@ -27,8 +27,21 @@ def _now() -> datetime:
 _NO_STAGE = object()
 
 
+def clip_info(session: Session, items: list[ProductionItem]) -> tuple[dict[int, int], dict[int, str]]:
+    """Quantos cortes cada item tem e o título do item de origem de cada corte (2 consultas)."""
+    from sqlalchemy import func, select
+
+    ids = [i.id for i in items]
+    counts = dict(session.execute(select(ProductionItem.parent_id, func.count()).where(
+        ProductionItem.parent_id.in_(ids)).group_by(ProductionItem.parent_id)).all()) if ids else {}
+    pids = {i.parent_id for i in items if i.parent_id}
+    titles = dict(session.execute(select(ProductionItem.id, ProductionItem.title).where(
+        ProductionItem.id.in_(pids))).all()) if pids else {}
+    return counts, titles
+
+
 def to_out(session: Session, item: ProductionItem, cfg: dict | None = None, comments: int | None = None,
-           stage=_NO_STAGE) -> dict:
+           stage=_NO_STAGE, clips: tuple[dict, dict] | None = None) -> dict:
     """stage: a etapa já carregada (listas passam de um mapa, para não buscar uma por item)."""
     cfg = cfg or settings_svc.get_all(session)
     if stage is _NO_STAGE:
@@ -36,7 +49,11 @@ def to_out(session: Session, item: ProductionItem, cfg: dict | None = None, comm
     data = {c: getattr(item, c) for c in (
         "id", "channel_id", "platform_id", "stage_id", "title", "description", "director_id", "priority",
         "due_date", "blocked", "blocked_reason", "status", "stage_entered_at", "created_at",
-        "completed_at", "published_url", "published_url_short", "published_at", "format")}
+        "completed_at", "published_url", "published_url_short", "published_at", "format", "planned_publish_date",
+        "parent_id")}
+    counts, titles = clips if clips is not None else clip_info(session, [item])
+    data["clips"] = counts.get(item.id, 0)
+    data["parent_title"] = titles.get(item.parent_id, "") if item.parent_id else ""
     data["published_url"] = data["published_url"] or ""
     data["published_url_short"] = data["published_url_short"] or ""
     data["format"] = data["format"] or ""
@@ -64,7 +81,9 @@ def list_items(session: Session, channel_id: int | None = None, director_id: int
     counts = item_talk.comment_counts(session, [r.id for r in rows])
     stage_ids = {r.stage_id for r in rows if r.stage_id}
     stages = {s.id: s for s in StageRepo(session).list(PipelineStage.id.in_(stage_ids))} if stage_ids else {}
-    return [to_out(session, r, cfg, counts.get(r.id, 0), stages.get(r.stage_id) if r.stage_id else None) for r in rows]
+    clips = clip_info(session, rows)
+    return [to_out(session, r, cfg, counts.get(r.id, 0), stages.get(r.stage_id) if r.stage_id else None, clips)
+            for r in rows]
 
 
 def board(session: Session, channel_id: int) -> dict:
@@ -137,7 +156,10 @@ def update(session: Session, item_id: int, data: dict, fields_set: set[str]) -> 
 
 
 def delete(session: Session, item_id: int) -> None:
-    ItemRepo(session).delete(get(session, item_id))
+    it = get(session, item_id)
+    for child in ItemRepo(session).list(ProductionItem.parent_id == it.id):
+        child.parent_id = None  # os cortes continuam; só perdem a ligação com o longo
+    ItemRepo(session).delete(it)
     session.commit()
 
 
@@ -152,6 +174,12 @@ def advance(session: Session, item_id: int, actor_id: int | None) -> dict:
     ids = [s.id for s in stages]
     idx = ids.index(it.stage_id) if it.stage_id in ids else 0
     stage = stages[idx]
+    if idx + 1 >= len(stages):
+        from . import (
+            checklist as checklist_svc,  # publicar exige o checklist de risco (se ligado)
+        )
+
+        checklist_svc.require(session, it)
 
     recipient = actor_id or it.director_id or ch.director_id
     awarded, level_up = 0, False
@@ -192,6 +220,7 @@ def back(session: Session, item_id: int) -> dict:
             raise Conflict("Item já está na primeira etapa")
         it.stage_id = ids[idx - 1]
     it.stage_entered_at = _now()
+    it.checklist_json = ""  # saiu da última etapa (ou foi reaberto): o checklist vale de novo na volta
     session.commit()
     return to_out(session, it)
 
@@ -202,6 +231,8 @@ def move(session: Session, item_id: int, stage_id: int) -> dict:
     stages, _ = _stages_for(session, it)
     if stage_id not in {s.id for s in stages}:
         raise Invalid("Etapa não pertence ao pipeline do canal")
+    if it.stage_id != stage_id or it.status == "done":
+        it.checklist_json = ""  # reposicionado/reaberto: confirma o checklist de novo ao publicar
     if it.stage_id != stage_id:
         it.stage_id = stage_id
         it.stage_entered_at = _now()
