@@ -40,7 +40,11 @@ function show(v, depth = 0) {
   if (typeof v !== "object") return `<span class="pre">${esc(v)}</span>`;
   if (Array.isArray(v)) {
     if (!v.length) return `<span class="dim">—</span>`;
-    if (v.every((x) => typeof x !== "object" || x === null)) return v.map((x) => esc(x)).join(" · ");
+    if (v.every((x) => typeof x !== "object" || x === null)) {
+      // Palavras curtas (tags) numa linha só; frases (pendências, fontes) uma por linha.
+      if (v.every((x) => String(x ?? "").length <= 40)) return v.map((x) => esc(x)).join(" · ");
+      return `<ul style="margin:2px 0;padding-left:18px">${v.map((x) => `<li style="margin:3px 0">${esc(x)}</li>`).join("")}</ul>`;
+    }
     return `<ol class="list">${v.map((x) => `<li><div class="grow">${show(x, depth + 1)}</div></li>`).join("")}</ol>`;
   }
   return Object.entries(v).filter(([, x]) => !empty(x)).map(([k, x]) => `<div style="margin:${depth ? 2 : 8}px 0">
