@@ -6,7 +6,7 @@ import { withChecklist } from "./checklist.js";
 
 const STATUS = {
   running: ["RODANDO", "info"], draft: ["RASCUNHO", ""], approved: ["APROVADA", "count"],
-  discarded: ["DESCARTADA", "lock"], error: ["ERRO", "critical"],
+  discarded: ["DESCARTADA", "lock"], removed: ["REMOVIDA", "lock"], error: ["ERRO", "critical"],
 };
 const SOURCE = { ia: "IA (API)", manual: "colada do claude.ai", diretor: "escrita por diretor" };
 const BRIEFING = [

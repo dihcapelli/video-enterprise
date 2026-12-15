@@ -1,7 +1,7 @@
 // Aprovados: o que cada etapa da esteira com IA aprovou para um item, para levar às ferramentas de produção
 // (narração no ElevenLabs, prompts na IA de imagem/animação, legendas no YouTube), mesmo depois de o card avançar.
 import { api } from "../api.js";
-import { esc, fmtDateTime, hydrateIcons, toast, toastErr } from "../ui.js";
+import { confirmBox, esc, fmtDateTime, hydrateIcons, toast, toastErr } from "../ui.js";
 import { copyText, show } from "./stage_ai.js";
 
 const store = (k, v) => { try { localStorage.setItem(`studio.pkg.${k}`, v); } catch { /* sem armazenamento */ } };
@@ -90,15 +90,16 @@ function voiceHtml(c, model) {
   </div>`;
 }
 
-function sectionHtml(sec, i, model) {
+function sectionHtml(sec, i, model, canManage) {
   const rest = sec.room === "edicao"
     ? { ...sec.content, voz: undefined, narracao_longo: undefined, narracao_short: undefined } : sec.content;
   return `<section class="panel" id="pkg-${esc(sec.room)}">
     <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap">
-      <h2 style="margin:0">${i + 1}. ${esc(sec.name.toUpperCase())}</h2>
+      <h2 style="margin:0">${sec.n ?? i + 1}. ${esc(sec.name.toUpperCase())}</h2>
       <small class="dim">v${sec.version}${sec.approved_by ? ` · aprovada por ${esc(sec.approved_by)}` : ""}${sec.approved_at ? ` · ${fmtDateTime(sec.approved_at)}` : ""}</small>
     </div>
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin:10px 0">${actions(sec)}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin:10px 0">${actions(sec)}
+      ${canManage ? `<button class="btn sm danger" data-remove="${esc(sec.room)}" title="Tira esta etapa dos aprovados e volta o item para ela, para refazer">Remover etapa</button>` : ""}</div>
     ${sec.room === "edicao" ? voiceHtml(sec.content || {}, model) : ""}
     <div>${show(rest)}</div>
   </section>`;
@@ -147,11 +148,14 @@ export async function render(el, params) {
             ${items.map((x) => opt(x.id, `${x.title} · ${x.channel} · ${x.status === "done" ? "publicado" : x.stage}`, itemId)).join("")}</select></div>
         </div>
         ${pk ? `<p style="margin:4px 0 0"><b>${esc(pk.item.title)}</b> <span class="dim">· ${esc(pk.item.channel)} · ${esc(pk.item.status === "done" ? STATUS.done : `etapa atual: ${pk.item.stage || "—"}`)}</span></p>
-          <div class="chips" style="margin:8px 0 0">${pk.sections.map((s, i) => `<a class="chip" href="#/package/${pk.item.id}" data-jump="${esc(s.room)}">${i + 1}. ${esc(s.name)}</a>`).join("")}</div>`
+          <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <div class="chips" style="margin:0">${pk.sections.map((s, i) => `<a class="chip" href="#/package/${pk.item.id}" data-jump="${esc(s.room)}">${s.n ?? i + 1}. ${esc(s.name)}</a>`).join("")}</div>
+            ${pk.can_manage && pk.sections.length ? `<button class="btn sm danger" data-clear title="Tira todas as etapas dos aprovados e volta o item para a primeira delas">Limpar tudo</button>` : ""}
+          </div>`
           : `<p class="empty">${items.length ? "Escolha um vídeo." : "Nenhum vídeo com etapa aprovada na esteira com IA ainda."}</p>`}
       </section>
       ${pk && !pk.sections.length ? `<section class="panel"><p class="empty">Este vídeo ainda não tem etapa aprovada pela esteira com IA.</p></section>` : ""}
-      ${pk ? pk.sections.map((s, i) => sectionHtml(s, i, model)).join("") : ""}`;
+      ${pk ? pk.sections.map((s, i) => sectionHtml(s, i, model, pk.can_manage)).join("") : ""}`;
     hydrateIcons(el);
   };
 
@@ -185,6 +189,22 @@ export async function render(el, params) {
     try {
       const jump = t.closest("[data-jump]");
       if (jump) { e.preventDefault(); el.querySelector(`#pkg-${CSS.escape(jump.dataset.jump)}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+      const rm = t.closest("[data-remove]");
+      if (rm || t.closest("[data-clear]")) {
+        const all = !rm;
+        const name = all ? "" : pk.sections.find((x) => x.room === rm.dataset.remove)?.name || rm.dataset.remove;
+        const msg = all
+          ? `Limpar tudo de "${pk.item.title}"? Todas as etapas saem dos aprovados e o item volta para a primeira delas, para refazer. As versões ficam guardadas no histórico da etapa, mas não são mais enviadas às salas seguintes.`
+          : `Remover a etapa ${name} de "${pk.item.title}"? Ela sai dos aprovados e, se o item já passou dela (ou foi publicado), ele volta para ${name} para ser refeita. As etapas depois dela continuam aprovadas até você aprovar versões novas.`;
+        if (!(await confirmBox(msg, all ? "Limpar tudo" : "Remover etapa"))) return;
+        const r = await api.post(`/items/${pk.item.id}/package/remove`, all ? {} : { room: rm.dataset.remove });
+        toast(r.moved ? `Removido. O item voltou para ${r.stage}.` : "Removido dos aprovados.");
+        items = await api.get("/package", channelId ? { channel_id: channelId } : {});
+        pk = await api.get(`/items/${pk.item.id}/package`);
+        draw();
+        window.scrollTo(0, 0);
+        return;
+      }
       const btn = t.closest("[data-act]");
       if (!btn) return;
       const act = btn.dataset.act;

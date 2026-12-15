@@ -845,9 +845,58 @@ def package(session: Session, item_id: int) -> dict:
                      "approved_by": names.get(o.approved_by, "") if o.approved_by else "",
                      "approved_at": o.approved_at, "content": _package_content(key, content_of(o) or {})}
     sections = sorted(seen.values(), key=lambda x: ROOM_ORDER.index(x["room"]) if x["room"] in ROOM_ORDER else 99)
+    from . import production as production_svc
+
+    stage_names = [st.name for st in production_svc._stages_for(session, it)[0]]
+    for i, sec in enumerate(sections):  # número da etapa na esteira (não muda quando outra etapa é removida)
+        sec["n"] = stage_names.index(sec["stage_name"]) + 1 if sec["stage_name"] in stage_names else i + 1
     ch = ChannelRepo(session).get(it.channel_id)
     stage = StageRepo(session).get(it.stage_id) if it.stage_id else None
     return {"item": {"id": it.id, "title": it.title, "status": it.status, "channel_id": it.channel_id,
                      "channel": ch.name if ch else "", "stage": stage.name if stage else "",
                      "format": it.format or ""},
             "sections": sections}
+
+
+def remove_approved(session: Session, item_id: int, rooms: list[str] | None = None) -> dict:
+    """Tira versões aprovadas do item (uma etapa ou todas) e devolve o item à etapa removida mais cedo.
+
+    A versão não é apagada: vira "removed" (some dos Aprovados e deixa de ir para as salas seguintes).
+    Se o item já passou dessa etapa (ou foi publicado), ele volta para ela, para ser refeita.
+    """
+    from . import production as production_svc
+
+    it = ItemRepo(session).get(item_id)
+    if not it:
+        raise NotFound("Item não encontrado")
+    rows = StageOutputRepo(session).list(StageOutput.item_id == item_id, StageOutput.status == "approved")
+    key = lambda o: o.room if o.room in ROOMS else (o.stage_name or o.room)
+    rows = [o for o in rows if rooms is None or key(o) in rooms]
+    if not rows:
+        raise NotFound("Nada aprovado para remover")
+    stages, _ = production_svc._stages_for(session, it)
+    ids = [st.id for st in stages]
+    by_name = {st.name: st.id for st in stages}
+
+    def stage_of(o: StageOutput) -> int | None:
+        if o.stage_id in ids:
+            return o.stage_id
+        if o.stage_name in by_name:
+            return by_name[o.stage_name]
+        return next((st.id for st in stages if st.agent_id and (a := AgentRepo(session).get(st.agent_id))
+                     and agent_room(a) == key(o)), None)
+
+    alvo = min((ids.index(sid) for o in rows if (sid := stage_of(o)) is not None), default=None)
+    for o in rows:
+        o.status = "removed"
+    session.flush()
+    atual = len(ids) if it.status == "done" else (ids.index(it.stage_id) if it.stage_id in ids else 0)
+    moved = alvo is not None and alvo < atual
+    if moved:
+        out = production_svc.move(session, item_id, ids[alvo])  # faz o commit
+    else:
+        session.commit()
+        out = production_svc.to_out(session, it)
+    names = sorted({ROOMS.get(key(o), {}).get("name") or o.stage_name or key(o) for o in rows})
+    return {"removed": len(rows), "rooms": names, "moved": moved,
+            "stage": stages[alvo].name if alvo is not None else "", "item": out}
