@@ -24,13 +24,29 @@ EMBALAGEM = {
     "declarar_ia": False,
 }
 
+PRODUCAO = {
+    "estilo_visual_resumo": "flat",
+    "biblioteca_assets": [{"id": "velocista", "tipo": "personagem", "descricao": "genérico", "prompt_imagem": "flat..."}],
+    "plano_longo": [{"n": 1, "inicio_s": 0, "duracao_s": 6, "narracao": "Correr a Mach 3 cozinha você.",
+                     "tipo_visual": "animacao_2d", "cena": "pista", "prompt_imagem": "flat 2D..."}],
+    "plano_short": [], "declarar_ia": False,
+}
+EDICAO = {
+    "resumo_edicao": "ágil",
+    "narracao_longo": [{"cena": 1, "texto": "Correr a *Mach 3* [pausa] cozinha você inteirinho, do cabelo ao pé."},
+                       {"cena": 2, "texto": "E nem sobra o tênis."}],
+    "timeline_longo": [{"cena": 2, "inicio_s": 6, "fim_s": 10}, {"cena": 1, "inicio_s": 0, "fim_s": 6}],
+    "narracao_short": [], "timeline_short": [],
+    "pontos_para_revisao": ["conferir o frame"],
+}
+
 
 def _setup(client):
     p = client.post("/api/pipelines/animation-2d")
     assert p.status_code == 201, p.text
     p = p.json()
     assert [s["name"] for s in p["stages"]][:4] == ["Pesquisa", "Roteiro", "Embalagem", "Plano de animação"]
-    assert all(s["agent_id"] for s in p["stages"][:4]) and p["stages"][4]["agent_id"] is None
+    assert all(s["agent_id"] for s in p["stages"][:5]) and p["stages"][5]["agent_id"] is None
     ch = client.post("/api/channels", json={"name": "Poderes", "niche": "ciência",
                                             "briefing": {"idioma": "pt-BR", "tom_de_voz": "leve", "numero_ideias": 6,
                                                          "campo_estranho": "some"}}).json()
@@ -139,13 +155,37 @@ def test_manual_prompt_paste_versions_and_approval_with_choice(client):
     assert emb2["version"] == 2
     assert client.post(f"/api/stage-outputs/{emb2['id']}/approve", json={}).json()["xp_awarded"] == 0
 
-    # Animação/Edição não tem agente
+    # Plano de animação -> Animação/Edição (sala de Edição) -> Revisão (sem agente)
     work = client.get(f"/api/items/{it['id']}/stage-work").json()
     assert work["stage"]["name"] == "Plano de animação" and work["room"] == "producao"
-    client.post(f"/api/items/{it['id']}/advance")
+    prod = client.post(f"/api/items/{it['id']}/stage-work/paste", json={"objeto": PRODUCAO}).json()
+    assert client.post(f"/api/stage-outputs/{prod['id']}/approve", json={}).status_code == 200
     work = client.get(f"/api/items/{it['id']}/stage-work").json()
-    assert work["agent"] is None and work["versions"] == []
+    assert work["stage"]["name"] == "Animação / Edição" and work["room"] == "edicao"
+    assert work["agent"]["name"] == "Sala de Edição" and work["room_info"]["approval"] == "Conferir o pacote de edição"
+    r = client.post(f"/api/items/{it['id']}/stage-work/prompt", json={}).json()
+    assert "Sala de Edição" in r["text"] and "Regras comuns" in r["text"]
+    entrada = json.loads(r["text"].split("```json\n")[-1].rsplit("\n```", 1)[0])
+    ap = entrada["etapas_aprovadas"]
+    assert ap["roteiro"] == {"angulo_autoral": "Física do dia a dia", "fontes": [], "pontos_a_verificar": None}
+    assert ap["producao"]["biblioteca_assets"] == [{"id": "velocista", "tipo": "personagem", "descricao": "genérico"}]
+    assert "prompt_imagem" not in ap["producao"]["plano_longo"][0]
+    assert ap["producao"]["plano_longo"][0]["narracao"] == PRODUCAO["plano_longo"][0]["narracao"]
+    ed = client.post(f"/api/items/{it['id']}/stage-work/paste", json={"objeto": EDICAO}).json()
+    vs = client.get(f"/api/items/{it['id']}/stage-work").json()["versions"]
+    srt = vs[0]["content"]["legendas_srt_longo"]
+    assert srt.startswith("1\n00:00:00,000 --> ") and "[pausa]" not in srt and "*" not in srt
+    assert "\n00:00:06,000 --> 00:00:10,000\nE nem sobra o tênis.\n" in srt
+    assert "legendas_srt_short" not in vs[0]["content"]
+    assert client.post(f"/api/stage-outputs/{ed['id']}/approve", json={}).json()["xp_awarded"] == 25
+    work = client.get(f"/api/items/{it['id']}/stage-work").json()
+    assert work["stage"]["name"] == "Revisão" and work["agent"] is None and work["versions"] == []
     assert client.post(f"/api/items/{it['id']}/stage-work/prompt", json={}).status_code == 409
+    # Publicação recebe só os pontos para a Revisão do pacote de edição
+    client.post(f"/api/items/{it['id']}/advance")
+    r = client.post(f"/api/items/{it['id']}/stage-work/prompt", json={}).json()
+    entrada = json.loads(r["text"].split("```json\n")[-1].rsplit("\n```", 1)[0])
+    assert entrada["etapas_aprovadas"]["edicao"] == {"pontos_para_revisao": ["conferir o frame"]}
 
 
 def test_generation_with_api_runs_in_background_and_notifies(client, monkeypatch):
@@ -255,3 +295,42 @@ def test_migration_adds_esteira_columns(tmp_path):
     assert "agent_id" in cols("pipeline_stages") and "briefing" in cols("channels") and "format" in cols("production_items")
     assert con.execute("SELECT briefing FROM channels").fetchone()[0] == "{}"
     assert "stage_outputs" in [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+
+
+def test_build_srt_splits_long_scenes_and_skips_bad_rows():
+    texto = "palavra " * 20
+    srt = stage_ai.build_srt([{"cena": 1, "texto": texto}, {"cena": 2, "texto": "sem tempo"}],
+                             [{"cena": 1, "inicio_s": 0, "fim_s": 10}, {"cena": 2, "inicio_s": "x"}, "lixo"])
+    blocos = srt.strip().split("\n\n")
+    assert len(blocos) == 4 and all(len(b.split("\n")[2]) <= stage_ai.SRT_LINE for b in blocos)
+    assert blocos[-1].split("\n")[1].endswith("--> 00:00:10,000")
+    assert stage_ai.build_srt(None, None) == ""
+
+
+def _db(client):
+    from app.db import get_session
+    return next(client.app.dependency_overrides[get_session]())
+
+
+def test_link_edicao_room_upgrades_installed_pipeline_once(client):
+    from app.models import AppSetting
+
+    p = client.post("/api/pipelines/animation-2d").json()
+    st = p["stages"][4]
+    # simula um banco de antes da sala de Edição: etapa sem agente, sala inexistente e sem a marca de upgrade
+    assert client.delete(f"/api/agents/{st['agent_id']}").status_code == 204
+    s = _db(client)
+    assert s.get(AppSetting, stage_ai.UPGRADE_EDICAO_KEY) is not None  # o bootstrap de um banco novo já marca
+    s.delete(s.get(AppSetting, stage_ai.UPGRADE_EDICAO_KEY))
+    s.commit()
+    assert stage_ai.link_edicao_room(s) is True
+    s.close()
+    novo = client.get(f"/api/pipelines/{p['id']}").json()["stages"][4]["agent_id"]
+    agente = next(a for a in client.get("/api/agents").json() if a["id"] == novo)
+    assert agente["config"]["room"] == "edicao" and agente["status"] == "active"
+    # o diretor tira o agente: não é religado no próximo start
+    client.patch(f"/api/stages/{st['id']}", json={"agent_id": None})
+    s = _db(client)
+    assert stage_ai.link_edicao_room(s) is False
+    s.close()
+    assert client.get(f"/api/pipelines/{p['id']}").json()["stages"][4]["agent_id"] is None
