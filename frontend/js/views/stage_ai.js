@@ -28,13 +28,14 @@ const badge = (st) => { const [l, c] = STATUS[st] || [st, ""]; return `<span cla
 const ACCENTS = { descricao: "descrição", animacao: "animação", narracao: "narração", duracao: "duração", inicio: "início",
   referencia: "referência", referencias: "referências", composicao: "composição", capitulos: "capítulos", titulo: "título",
   titulos: "títulos", angulo: "ângulo", recomendacao: "recomendação", publicacao: "publicação", producao: "produção",
+  afirmacao: "afirmação", sugestao: "sugestão", acao: "ação", video: "vídeo", audio: "áudio", musica: "música",
   cenario: "cenário", edicao: "edição", revisao: "revisão", conferencia: "conferência", correcao: "correção", transicao: "transição", exportacao: "exportação", resolucao: "resolução",
   graficos: "gráficos", grafico: "gráfico", versao: "versão", ideia: "ideia", conteudo: "conteúdo" };
 const label = (k) => k.split("_").map((w) => ACCENTS[w] || w).join(" ").toUpperCase();
 const empty = (x) => x === undefined || x === null || x === "" || (Array.isArray(x) && !x.length);
 
 /** Mostra qualquer saída JSON em blocos legíveis (textos longos com quebra de linha). */
-function show(v, depth = 0) {
+export function show(v, depth = 0) {
   if (v === null || v === undefined || v === "") return `<span class="dim">—</span>`;
   if (typeof v === "boolean") return v ? "sim" : "não";
   if (typeof v !== "object") return `<span class="pre">${esc(v)}</span>`;
@@ -121,10 +122,11 @@ function html(w, sel) {
     : `<p class="dim">Você vê as versões, mas só o time do canal e o responsável pelo item trabalham nesta etapa.</p>`}`;
 }
 
-export async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); toast("Prompt copiado! Cole num chat novo do claude.ai."); return; } catch { /* sem permissão: mostra para copiar à mão */ }
-  await modal({ title: "Prompt para o claude.ai", wide: true,
-    body: `<p class="dim" style="margin-top:0">Copie tudo (Ctrl+A, Ctrl+C) e cole num chat novo do claude.ai.</p>
+export async function copyText(text, { done = "Prompt copiado! Cole num chat novo do claude.ai.", title = "Prompt para o claude.ai",
+  hint = "Copie tudo (Ctrl+A, Ctrl+C) e cole num chat novo do claude.ai." } = {}) {
+  try { await navigator.clipboard.writeText(text); toast(done); return; } catch { /* sem permissão: mostra para copiar à mão */ }
+  await modal({ title, wide: true,
+    body: `<p class="dim" style="margin-top:0">${esc(hint)}</p>
       <textarea readonly style="width:100%;min-height:50vh">${esc(text)}</textarea>`,
     actions: [{ label: "Fechar", cls: "ghost", value: true }],
     onMount: (r) => r.querySelector("textarea").select() });
@@ -192,7 +194,7 @@ export async function stageWorkModal(itemId, ctx) {
             const res = await withChecklist(itemId, () => api.post(`/stage-outputs/${v.id}/approve`, { choice, use_title: useTitle, keep_others: keepOthers }));
             if (!res) return; // checklist cancelado: a versão continua em rascunho
             xpFeedback(res, () => ctx.refreshHud());
-            toast(`✓ ${esc(w.stage.name)} aprovada`, "xp");
+            toast(`✓ Etapa ${esc(w.stage.name)} aprovada`, "xp");
             changed = true;
             mod.querySelector("[data-close]").click();
           }

@@ -109,6 +109,7 @@ export async function render(el, params, ctx) {
         <h1>CALENDÁRIO</h1>
         <div class="row" style="gap:6px">
           <a class="btn ghost" href="#/production">Produção</a>
+          <a class="btn ghost" href="#/package">📦 Aprovados</a>
           <button class="btn primary" data-new>+ Novo item</button>
         </div>
       </div>

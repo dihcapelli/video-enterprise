@@ -451,7 +451,8 @@ def parse_pasted(text: str) -> dict:
 
 
 # ---------------------------------------------------------------- legendas da sala de Edição
-SRT_LINE = 42  # caracteres por legenda (uma linha confortável no celular)
+SRT_LINE = 42  # caracteres por linha (confortável no celular)
+SRT_BLOCK = 2 * SRT_LINE  # cada legenda tem até 2 linhas
 
 
 def _srt_time(s: float) -> str:
@@ -466,32 +467,79 @@ def _num(v) -> float | None:
         return None
 
 
+def _split_even(words: list[str], parts: int) -> list[str]:
+    """Divide as palavras em `parts` pedaços de tamanho parecido (sem deixar uma palavra sozinha no fim)."""
+    total = len(" ".join(words))
+    out, atual = [], []
+    for w in words:
+        alvo = total * (len(out) + 1) / parts
+        feito = len(" ".join(out)) + (1 if out else 0)
+        if atual and len(out) < parts - 1 and feito + len(" ".join([*atual, w])) > alvo + 3:
+            out.append(" ".join(atual))
+            atual = [w]
+        else:
+            atual.append(w)
+    out.append(" ".join(atual))
+    return out
+
+
+def _subtitle_chunks(texto: str) -> list[str]:
+    """Quebra a fala em legendas, de preferência no fim de frase, depois em vírgula; só no meio se não couber."""
+    frases = [f.strip() for f in re.split(r"(?<=[.!?…])\s+", texto) if f.strip()]
+    out: list[str] = []
+    for frase in frases:
+        if len(frase) <= SRT_BLOCK:
+            out.append(frase)
+            continue
+        atual = ""
+        for trecho in (t.strip() for t in re.split(r"(?<=[,;:—])\s+", frase) if t.strip()):
+            if len(trecho) > SRT_BLOCK:  # trecho longo sem vírgula: divide em partes iguais
+                if atual:
+                    out.append(atual)
+                    atual = ""
+                w = trecho.split()
+                out.extend(_split_even(w, -(-len(trecho) // SRT_BLOCK)))
+            elif atual and len(atual) + 1 + len(trecho) > SRT_BLOCK:
+                out.append(atual)
+                atual = trecho
+            else:
+                atual = f"{atual} {trecho}".strip()
+        if atual:
+            out.append(atual)
+    return out
+
+
+def _two_lines(texto: str) -> str:
+    """Legenda com mais de SRT_LINE caracteres vira 2 linhas equilibradas, quebrando em vírgula se der."""
+    if len(texto) <= SRT_LINE:
+        return texto
+    meio = len(texto) / 2
+    virgulas = [m.end() for m in re.finditer(r"[,;:—]\s", texto) if abs(m.end() - meio) < len(texto) / 4]
+    if virgulas:
+        cut = min(virgulas, key=lambda x: abs(x - meio))
+        return f"{texto[:cut].rstrip()}\n{texto[cut:].lstrip()}"
+    return "\n".join(_split_even(texto.split(), 2))
+
+
 def build_srt(narracao: list, timeline: list) -> str:
     """Legendas a partir da narração de cada cena e dos tempos da timeline (sem gastar tokens do modelo).
 
-    Cada cena é quebrada em blocos de até SRT_LINE caracteres, com o tempo dividido pelo tamanho de cada bloco.
+    Cada cena vira legendas de até 2 linhas de SRT_LINE caracteres, quebradas de preferência no fim da frase
+    ou numa vírgula; o tempo da cena é dividido pelo tamanho de cada legenda.
     """
     textos = {str(n.get("cena")): n.get("texto") for n in _lista(narracao) if isinstance(n.get("texto"), str)}
     blocos, i = [], 1
     for c in sorted(_lista(timeline), key=lambda c: _num(c.get("inicio_s")) or 0):
         ini, fim = _num(c.get("inicio_s")), _num(c.get("fim_s"))
         texto = textos.get(str(c.get("cena")), "")
-        texto = re.sub(r"\[[^\]]*\]", " ", texto).replace("*", "")
-        palavras = texto.split()
-        if ini is None or fim is None or fim <= ini or not palavras:
+        texto = " ".join(re.sub(r"\[[^\]]*\]", " ", texto).replace("*", "").split())
+        if ini is None or fim is None or fim <= ini or not texto:
             continue
-        partes, atual = [], ""
-        for w in palavras:
-            if atual and len(atual) + 1 + len(w) > SRT_LINE:
-                partes.append(atual)
-                atual = w
-            else:
-                atual = f"{atual} {w}".strip()
-        partes.append(atual)
+        partes = _subtitle_chunks(texto)
         total, t = sum(len(p) for p in partes), ini
         for p in partes:
             dur = (fim - ini) * len(p) / total
-            blocos.append(f"{i}\n{_srt_time(t)} --> {_srt_time(t + dur)}\n{p}\n")
+            blocos.append(f"{i}\n{_srt_time(t)} --> {_srt_time(t + dur)}\n{_two_lines(p)}\n")
             t += dur
             i += 1
     return "\n".join(blocos)
@@ -737,3 +785,69 @@ def link_new_rooms(session: Session) -> list[str]:
         session.flush()
     session.commit()
     return linked
+
+
+# ---------------------------------------------------------------- pacote de produção (o que já foi aprovado)
+ROOM_ORDER = tuple(ROOMS)
+
+
+def _package_content(room: str, content: dict) -> dict:
+    """O que interessa para produzir: a escolha aprovada (não as opções descartadas) e as legendas atuais."""
+    if room == "pesquisa":
+        return {"ideia_escolhida": content.get("ideia_escolhida") or content}
+    if room == "embalagem":
+        keep = ("titulo_escolhido", "thumb_escolhida", "prompt_imagem", "declarar_ia")
+        return {k: content.get(k) for k in keep} if content.get("titulo_escolhido") else content
+    if room == "edicao":
+        return enrich(room, content)  # refaz as legendas com a quebra atual
+    return content
+
+
+def package_list(session: Session, channel_id: int | None = None) -> list[dict]:
+    """Itens com pelo menos uma etapa aprovada, mais recentes primeiro."""
+    rows = StageOutputRepo(session).list(StageOutput.status == "approved",
+                                          order_by=[StageOutput.approved_at.desc(), StageOutput.id.desc()])
+    by_item: dict[int, dict] = {}
+    for o in rows:
+        d = by_item.setdefault(o.item_id, {"rooms": [], "last": o.approved_at})
+        key = o.room if o.room in ROOMS else (o.stage_name or o.room)
+        if key not in d["rooms"]:
+            d["rooms"].append(key)
+    channels = {c.id: c for c in ChannelRepo(session).list()}
+    out = []
+    for item_id, d in by_item.items():
+        it = ItemRepo(session).get(item_id)
+        if not it or (channel_id and it.channel_id != channel_id):
+            continue
+        stage = StageRepo(session).get(it.stage_id) if it.stage_id else None
+        ch = channels.get(it.channel_id)
+        out.append({"id": it.id, "title": it.title, "channel_id": it.channel_id, "channel": ch.name if ch else "",
+                    "status": it.status, "stage": stage.name if stage else "", "last_approved_at": d["last"],
+                    "rooms": sorted(d["rooms"], key=lambda r: ROOM_ORDER.index(r) if r in ROOM_ORDER else 99)})
+    return out
+
+
+def package(session: Session, item_id: int) -> dict:
+    """As versões aprovadas do item, uma por etapa, na ordem da esteira."""
+    it = ItemRepo(session).get(item_id)
+    if not it:
+        raise NotFound("Item não encontrado")
+    names = {d.id: d.name for d in DirectorRepo(session).list()}
+    rows = StageOutputRepo(session).list(StageOutput.item_id == item_id, StageOutput.status == "approved",
+                                          order_by=[StageOutput.approved_at.desc(), StageOutput.id.desc()])
+    seen: dict[str, dict] = {}
+    for o in rows:
+        key = o.room if o.room in ROOMS else (o.stage_name or o.room)
+        if key in seen:
+            continue
+        seen[key] = {"room": key, "name": ROOMS.get(key, {}).get("name") or o.stage_name or key,
+                     "stage_name": o.stage_name, "version": o.version,
+                     "approved_by": names.get(o.approved_by, "") if o.approved_by else "",
+                     "approved_at": o.approved_at, "content": _package_content(key, content_of(o) or {})}
+    sections = sorted(seen.values(), key=lambda x: ROOM_ORDER.index(x["room"]) if x["room"] in ROOM_ORDER else 99)
+    ch = ChannelRepo(session).get(it.channel_id)
+    stage = StageRepo(session).get(it.stage_id) if it.stage_id else None
+    return {"item": {"id": it.id, "title": it.title, "status": it.status, "channel_id": it.channel_id,
+                     "channel": ch.name if ch else "", "stage": stage.name if stage else "",
+                     "format": it.format or ""},
+            "sections": sections}

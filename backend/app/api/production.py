@@ -413,6 +413,18 @@ def install_animation_pipeline(db: DB, me: Me):
     return pipelines_svc.to_out(db, stage_ai.install_animation_pipeline(db, me))
 
 
+@router.get("/package", tags=["esteira"])
+def package_list(db: DB, me: Me, channel_id: int | None = None):
+    """Pacote de produção: itens com etapas aprovadas na esteira com IA."""
+    return stage_ai.package_list(db, channel_id)
+
+
+@router.get("/items/{item_id}/package", tags=["esteira"])
+def item_package(item_id: int, db: DB, me: Me):
+    """O que cada etapa aprovou para o item (narração, cenas, prompts, legendas...), mesmo depois de avançar."""
+    return stage_ai.package(db, item_id)
+
+
 @router.get("/items/{item_id}/stage-work", tags=["esteira"])
 def stage_work(item_id: int, db: DB, me: Me):
     out = stage_ai.work(db, item_id)
