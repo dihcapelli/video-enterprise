@@ -1,6 +1,6 @@
 // Dimensão de Produção: quadro kanban por canal/perfil sobre o pipeline efetivo.
 import { api } from "../api.js";
-import { LABELS, alertDot, confirmBox, esc, fmtDate, fmtDateTime, formModal, modal, pfChip, prioBadge, statusBadge, toast, toastErr } from "../ui.js";
+import { LABELS, alertDot, confirmBox, esc, fmtDate, fmtDateTime, formModal, hydrateIcons, modal, pfChip, prioBadge, statusBadge, toast, toastErr } from "../ui.js";
 import { advanceItem, alertsList, directorOptions, itemAlertsHtml, lockBadge, toggleBlock, worstLevel } from "./shared.js";
 import { clipsModal } from "./clips.js";
 import { FORMAT_OPTIONS, stageWorkModal } from "./stage_ai.js";
@@ -27,8 +27,10 @@ export function itemForm(ctx, it = {}, platforms = []) {
   ];
 }
 
-const talkBtn = (it) => `<button class="btn sm ${it.comments ? "gold" : "ghost"}" data-talk="${it.id}"
-  title="Comentários e histórico" aria-label="Comentários e histórico (${it.comments || 0})">💬 ${it.comments || 0}</button>`;
+// Botão do card com ícone pixel grande (o texto fica no title/aria-label e aparece ao passar o mouse).
+const ico = (name) => `<i class="ico" data-ico="${name}" aria-hidden="true"></i>`;
+const talkBtn = (it) => `<button class="btn sm ico-btn ${it.comments ? "gold" : "ghost"}" data-talk="${it.id}"
+  title="Comentários e histórico" aria-label="Comentários e histórico (${it.comments || 0})">${ico("chat")}<b>${it.comments || 0}</b></button>`;
 
 /** Conversa do time e linha do tempo do item. Todo diretor comenta; só o autor apaga o próprio comentário. */
 async function talkModal(it) {
@@ -80,7 +82,7 @@ async function talkModal(it) {
 const CAN_DRAG = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
 // Etapa com agente: o card ganha o botão da esteira com IA.
-const aiBtn = (it, stage) => (stage?.agent_id ? `<button class="btn sm" data-ai="${it.id}" title="Esteira com IA desta etapa" aria-label="Esteira com IA">🤖</button>` : "");
+const aiBtn = (it, stage) => (stage?.agent_id ? `<button class="btn sm ico-btn ai" data-ai="${it.id}" title="Esteira com IA desta etapa" aria-label="Esteira com IA">${ico("robot")}<b>IA</b></button>` : "");
 
 function card(it, ctx, isFirst, platforms, stage) {
   const lvl = worstLevel(it.alerts);
@@ -95,12 +97,12 @@ function card(it, ctx, isFirst, platforms, stage) {
     ${itemAlertsHtml(it.alerts)}
     ${ro ? `<div class="card-actions">${aiBtn(it, stage)} ${talkBtn(it)} ${lockBadge()}</div>` : `<div class="card-actions">
       <button class="btn sm primary" data-adv="${it.id}" ${it.blocked ? "disabled" : ""} title="Concluir etapa e avançar">▶ Concluir</button>
-      ${isFirst ? "" : `<button class="btn sm" data-back="${it.id}" title="Voltar etapa (retrabalho)">◀</button>`}
-      <button class="btn sm" data-move="${it.id}" title="Mover para outra etapa (sem XP)">⇄</button>
-      <button class="btn sm ${it.blocked ? "gold" : ""}" data-block="${it.id}">${it.blocked ? "Desbloquear" : "Bloquear"}</button>
-      <button class="btn sm ghost" data-edit="${it.id}" aria-label="Editar">✎</button>
-      ${it.parent_id ? "" : `<button class="btn sm ${it.clips ? "gold" : ""}" data-clips="${it.id}" title="Gerar cortes (Shorts, Reels, TikTok) deste vídeo">✂${it.clips ? ` ${it.clips}` : ""}</button>`}
       ${aiBtn(it, stage)}
+      ${isFirst ? "" : `<button class="btn sm ico-btn" data-back="${it.id}" title="Voltar etapa (retrabalho)" aria-label="Voltar etapa">${ico("back")}</button>`}
+      <button class="btn sm ico-btn" data-move="${it.id}" title="Mover para outra etapa (sem XP)" aria-label="Mover para outra etapa">${ico("move")}</button>
+      <button class="btn sm ico-btn ghost" data-edit="${it.id}" title="Editar item" aria-label="Editar">${ico("pencil")}</button>
+      ${it.parent_id ? "" : `<button class="btn sm ico-btn ${it.clips ? "gold" : ""}" data-clips="${it.id}" title="Gerar cortes (Shorts, Reels, TikTok) deste vídeo" aria-label="Cortes${it.clips ? ` (${it.clips})` : ""}">${ico("scissors")}${it.clips ? `<b>${it.clips}</b>` : ""}</button>`}
+      <button class="btn sm ico-btn ${it.blocked ? "gold" : ""}" data-block="${it.id}" title="${it.blocked ? "Desbloquear" : "Bloquear (impedimento)"}" aria-label="${it.blocked ? "Desbloquear" : "Bloquear"}">${ico("lock")}${it.blocked ? "<b>Desbloquear</b>" : ""}</button>
       ${talkBtn(it)}
     </div>`}
   </article>`;
@@ -160,7 +162,7 @@ export async function render(el, params, ctx) {
     el.innerHTML = `
       <div class="page-head">
         <h1>PRODUÇÃO</h1>
-        <div class="row"><a class="btn ghost" href="#/calendar">📅 Calendário</a><a class="btn ghost" href="#/pipelines">Pipelines</a>${ch.can_edit === false ? lockBadge(`Só o responsável pelo time e os collabs editam. Você vê tudo.`) : `<button class="btn primary" data-new>+ Novo item</button>`}</div>
+        <div class="row"><a class="btn ghost" href="#/calendar">${ico("cal")}Calendário</a><a class="btn ghost" href="#/package" title="O que a esteira com IA aprovou: narração, cenas, prompts e legendas">${ico("box")}Aprovados</a><a class="btn ghost" href="#/pipelines">${ico("pipeline")}Pipelines</a>${ch.can_edit === false ? lockBadge(`Só o responsável pelo time e os collabs editam. Você vê tudo.`) : `<button class="btn primary" data-new>+ Novo item</button>`}</div>
       </div>
       <nav class="channel-tabs" aria-label="Canais">
         ${channels.map((c) => `<a class="btn sm ${c.id === channelId ? "active" : ""}" href="#/production/${c.id}">
@@ -202,11 +204,12 @@ export async function render(el, params, ctx) {
               ${it.performance ? ` <a class="badge ${["destaque", "viral"].includes(it.performance.band) ? "collab" : it.performance.band === "acima" ? "info" : ""}" href="#/results/${channelId}" title="Views ÷ mediana do canal (mesmo formato)">${String(it.performance.ratio.toFixed(1)).replace(".", ",")}×</a>` : ""}</div>
             ${it.published_url ? `<a class="btn sm" href="${esc(it.published_url)}" target="_blank" rel="noopener noreferrer" title="Abrir o conteúdo publicado">▶ Ver</a>` : ""}
             ${talkBtn(it)}
-            ${it.can_edit === false ? "" : `<button class="btn sm ghost" data-edit="${it.id}" aria-label="Editar">✎</button>
-              <button class="btn sm" data-back="${it.id}" title="Reabrir">↺</button>`}</li>`).join("")}</ul>`
+            ${it.can_edit === false ? "" : `<button class="btn sm ico-btn ghost" data-edit="${it.id}" title="Editar item" aria-label="Editar">${ico("pencil")}</button>
+              <button class="btn sm ico-btn" data-back="${it.id}" title="Reabrir (volta para a última etapa)" aria-label="Reabrir">${ico("back")}</button>`}</li>`).join("")}</ul>`
             : `<p class="empty">Nada publicado ainda neste canal.</p>`}
         </section>
       </div>`;
+    hydrateIcons(el);
     bindDrag();
   };
 

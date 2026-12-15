@@ -58,6 +58,23 @@ const ICONS = {
           ".KBBBBK...", "..KKKKAK..", "......KAK.", ".......KAK", "........KK"],
   camera:["..........", "...KKK....", "KKKKKKKKKK", "KAAKKKKAAK", "KAAKBBKAAK",
           "KAKBWBBKAK", "KAAKBBKAAK", "KAAAKKAAAK", "KKKKKKKKKK", ".........."],
+  // ações do card da Produção
+  back:  ["..........", "....K.....", "...KYK....", "..KYYKKKKK", ".KYYYYYYYK",
+          ".KYYYYYYYK", "..KYYKKKKK", "...KYK....", "....K.....", ".........."],
+  move:  ["......K...", "KKKKKKYK..", "KYYYYYYYK.", "KKKKKKYK..", "......K...",
+          "...K......", "..KBKKKKKK", ".KBBBBBBBK", "..KBKKKKKK", "...K......"],
+  pencil:["........KK", ".......KRK", "......KYKK", ".....KYYK.", "....KYYK..",
+          "...KYYK...", "..KYYK....", ".KWYK.....", ".KAK......", "KK........"],
+  scissors:["W........W", ".W......W.", "..W....W..", "...W..W...", "....WW....",
+            "...R..R...", "..R....R..", ".RRR..RRR.", "R..R..R..R", ".RR....RR."],
+  chat:  [".KKKKKKKK.", "KWWWWWWWWK", "KWWWWWWWWK", "KWBWWBWWBK", "KWWWWWWWWK",
+          ".KKKWKKKK.", "...KWK....", "...KK.....", "..........", ".........."],
+  lock:  ["...KKKK...", "..KAAAAK..", "..KA..AK..", "..KA..AK..", ".KKKKKKKK.",
+          ".KYYYYYYK.", ".KYYKKYYK.", ".KYYKKYYK.", ".KYYYYYYK.", ".KKKKKKKK."],
+  pipeline:["BBB.......", "BWBYYY....", "BBB..Y....", "....GGG...", "....GWGYY.",
+            "....GGG.Y.", "........Y.", ".......OOO", ".......OWO", ".......OOO"],
+  box:   ["..........", ".KKKKKKKK.", "KOOOOOOOOK", "KKKKKKKKKK", "KOOOKKOOOK",
+          "KOOOKKOOOK", "KOOOOOOOOK", "KOOOOOOOOK", "KKKKKKKKKK", ".........."],
 };
 
 export const icon = (name) => matrixSvg(ICONS[name] || ICONS.gear, ICON_PAL);

@@ -319,9 +319,20 @@ def test_build_srt_splits_long_scenes_and_skips_bad_rows():
     srt = stage_ai.build_srt([{"cena": 1, "texto": texto}, {"cena": 2, "texto": "sem tempo"}],
                              [{"cena": 1, "inicio_s": 0, "fim_s": 10}, {"cena": 2, "inicio_s": "x"}, "lixo"])
     blocos = srt.strip().split("\n\n")
-    assert len(blocos) == 4 and all(len(b.split("\n")[2]) <= stage_ai.SRT_LINE for b in blocos)
-    assert blocos[-1].split("\n")[1].endswith("--> 00:00:10,000")
+    assert len(blocos) == 2 and blocos[-1].split("\n")[1].endswith("--> 00:00:10,000")
+    assert all(len(linha) <= stage_ai.SRT_LINE + 8 for b in blocos for linha in b.split("\n")[2:])
     assert stage_ai.build_srt(None, None) == ""
+
+
+def test_build_srt_breaks_at_sentence_end_and_commas():
+    texto = ("Você está num deserto do tamanho de um planeta. Nenhuma árvore, nenhuma alga, nenhum lago. "
+             "Uma pessoa consome cerca de quinhentos e cinquenta litros de oxigênio puro por dia, "
+             "e ninguém percebe porque isso acontece o tempo inteiro.")
+    srt = stage_ai.build_srt([{"cena": 1, "texto": texto}], [{"cena": 1, "inicio_s": 0, "fim_s": 20}])
+    legendas = [" ".join(b.split("\n")[2:]) for b in srt.strip().split("\n\n")]
+    assert legendas[:2] == ["Você está num deserto do tamanho de um planeta.", "Nenhuma árvore, nenhuma alga, nenhum lago."]
+    assert legendas[2].endswith("por dia,") and legendas[3].startswith("e ninguém")
+    assert all(len(linha) <= stage_ai.SRT_LINE + 8 for b in srt.strip().split("\n\n") for linha in b.split("\n")[2:])
 
 
 def _db(client):
@@ -354,3 +365,130 @@ def test_link_new_rooms_upgrades_installed_pipeline_once(client):
     assert stage_ai.link_new_rooms(s) == []
     s.close()
     assert client.get(f"/api/pipelines/{p['id']}").json()["stages"][5]["agent_id"] is None
+
+
+def test_package_lists_approved_sections_in_order(client):
+    _p, ch, it = _setup(client)
+    assert client.get("/api/package").json() == []
+    v = client.post(f"/api/items/{it['id']}/stage-work/paste", json={"objeto": IDEIAS}).json()
+    client.post(f"/api/stage-outputs/{v['id']}/approve", json={"use_title": False, "keep_others": False})
+    rot = client.post(f"/api/items/{it['id']}/stage-work/paste", json={"objeto": ROTEIRO}).json()
+    client.post(f"/api/stage-outputs/{rot['id']}/approve", json={})
+    emb = client.post(f"/api/items/{it['id']}/stage-work/paste", json={"objeto": EMBALAGEM}).json()
+    client.post(f"/api/stage-outputs/{emb['id']}/approve", json={"use_title": False})
+    prod = client.post(f"/api/items/{it['id']}/stage-work/paste", json={"objeto": PRODUCAO}).json()
+    client.post(f"/api/stage-outputs/{prod['id']}/approve", json={})
+    ed = client.post(f"/api/items/{it['id']}/stage-work/paste", json={"objeto": EDICAO}).json()
+    client.post(f"/api/stage-outputs/{ed['id']}/approve", json={})
+
+    lst = client.get("/api/package").json()
+    assert [x["id"] for x in lst] == [it["id"]] and lst[0]["channel"] == "Poderes"
+    assert lst[0]["rooms"] == ["pesquisa", "roteiro", "embalagem", "producao", "edicao"]
+    assert lst[0]["stage"] == "Revisão" and lst[0]["status"] == "active"
+    assert client.get(f"/api/package?channel_id={ch['id'] + 99}").json() == []
+
+    pk = client.get(f"/api/items/{it['id']}/package").json()
+    assert [s["room"] for s in pk["sections"]] == ["pesquisa", "roteiro", "embalagem", "producao", "edicao"]
+    assert pk["sections"][0]["content"] == {"ideia_escolhida": IDEIAS["ideias"][1]}
+    assert pk["sections"][2]["content"]["titulo_escolhido"] == "Você não aguentaria correr assim"
+    assert "titulos" not in pk["sections"][2]["content"]
+    assert pk["sections"][3]["content"]["biblioteca_assets"][0]["prompt_imagem"] == "flat..."
+    assert pk["sections"][4]["content"]["legendas_srt_longo"].startswith("1\n00:00:00,000")
+    assert pk["sections"][4]["approved_by"] == "Teste" and pk["item"]["channel"] == "Poderes"
+    assert client.get("/api/items/999999/package").status_code == 404
+
+
+def _full_run(client, until="revisao"):
+    """Aprova as salas na ordem até `until` (inclusive) e devolve o item."""
+    _p, ch, it = _setup(client)
+    steps = [("pesquisa", IDEIAS, {"use_title": False, "keep_others": False}), ("roteiro", ROTEIRO, {}),
+             ("embalagem", EMBALAGEM, {"use_title": False}), ("producao", PRODUCAO, {}), ("edicao", EDICAO, {}),
+             ("revisao", REVISAO, {})]
+    for room, obj, kw in steps:
+        v = client.post(f"/api/items/{it['id']}/stage-work/paste", json={"objeto": obj}).json()
+        assert client.post(f"/api/stage-outputs/{v['id']}/approve", json=kw).status_code == 200
+        if room == until:
+            break
+    return ch, it
+
+
+def _rooms(client, item_id):
+    return [s["room"] for s in client.get(f"/api/items/{item_id}/package").json()["sections"]]
+
+
+def _stage(client, item_id):
+    return client.get(f"/api/items/{item_id}/stage-work").json()["stage"]["name"]
+
+
+@pytest.mark.parametrize("room,stage", [("roteiro", "Roteiro"), ("embalagem", "Embalagem"),
+                                        ("producao", "Plano de animação"), ("edicao", "Animação / Edição")])
+def test_remove_stage_keeps_earlier_ones_and_moves_item_back(client, room, stage):
+    _ch, it = _full_run(client)  # item na Publicação, 6 etapas aprovadas
+    antes = _rooms(client, it["id"])
+    r = client.post(f"/api/items/{it['id']}/package/remove", json={"room": room}).json()
+    assert r["moved"] is True and r["stage"] == stage and r["removed"] == 1
+    depois = _rooms(client, it["id"])
+    assert depois == [x for x in antes if x != room]  # anteriores (e posteriores) continuam aprovadas
+    assert depois[: antes.index(room)] == antes[: antes.index(room)]
+    assert _stage(client, it["id"]) == stage
+    # a sala da etapa recebe as anteriores aprovadas e a versão removida aparece como REMOVIDA no histórico
+    work = client.get(f"/api/items/{it['id']}/stage-work").json()
+    assert work["versions"][0]["status"] == "removed"
+    p = client.post(f"/api/items/{it['id']}/stage-work/prompt", json={}).json()
+    entrada = json.loads(p["text"].split("```json\n")[-1].rsplit("\n```", 1)[0])
+    assert set(entrada["etapas_aprovadas"]) == set(antes[: antes.index(room)])  # só as anteriores
+
+
+def test_remove_stage_ahead_of_item_does_not_move_and_clear_all(client):
+    _ch, it = _full_run(client, until="roteiro")  # item na Embalagem
+    _ch2, it2 = _ch, it
+    # remover uma etapa que o item ainda não passou não o move (ex.: Embalagem sem aprovação = nada a remover)
+    assert client.post(f"/api/items/{it['id']}/package/remove", json={"room": "embalagem"}).status_code == 404
+    r = client.post(f"/api/items/{it['id']}/package/remove", json={"room": "pesquisa"}).json()
+    assert r["moved"] and r["stage"] == "Pesquisa" and _rooms(client, it2["id"]) == ["roteiro"]
+    # agora o item está na Pesquisa: remover o Roteiro (depois dele) não o move
+    r = client.post(f"/api/items/{it['id']}/package/remove", json={"room": "roteiro"}).json()
+    assert r["moved"] is False and _stage(client, it["id"]) == "Pesquisa" and _rooms(client, it["id"]) == []
+
+
+def test_clear_all_and_published_item_reopens(client):
+    from app.models import StageOutput
+
+    _ch, it = _full_run(client)
+    s = _db(client)
+    assert s.query(StageOutput).filter_by(item_id=it["id"], status="approved").count() == 6
+    s.close()
+    r = client.post(f"/api/items/{it['id']}/package/remove", json={}).json()
+    assert r["removed"] == 6 and r["moved"] and r["stage"] == "Pesquisa"
+    assert _rooms(client, it["id"]) == [] and all(x["id"] != it["id"] for x in client.get("/api/package").json())
+    s = _db(client)
+    assert s.query(StageOutput).filter_by(item_id=it["id"], status="removed").count() == 6  # nada apagado do banco
+    s.close()
+
+
+def test_remove_from_published_item_reopens_it(client):
+    _ch, it = _full_run(client, until="producao")
+    s = _db(client)
+    from app.models import ProductionItem
+    row = s.get(ProductionItem, it["id"])
+    row.status = "done"
+    s.commit()
+    s.close()
+    r = client.post(f"/api/items/{it['id']}/package/remove", json={"room": "embalagem"}).json()
+    assert r["moved"] and r["stage"] == "Embalagem" and r["item"]["status"] == "active"
+    assert _rooms(client, it["id"]) == ["pesquisa", "roteiro", "producao"]
+    secs = client.get(f"/api/items/{it['id']}/package").json()["sections"]
+    assert [x["n"] for x in secs] == [1, 2, 4]  # o número segue a etapa da esteira
+
+
+def test_only_team_owner_removes_approved(client):
+    _ch, it = _full_run(client, until="roteiro")
+    b = client.post("/api/directors", json={"name": "Bia", "password": "outra123"}).json()
+    tok_a = client.headers["Authorization"]
+    client.patch(f"/api/items/{it['id']}", json={"director_id": b["id"]})  # B é o responsável, não o dono
+    client.headers["Authorization"] = "Bearer " + client.post(
+        "/api/auth/login", json={"director_id": b["id"], "password": "outra123"}).json()["token"]
+    assert client.get(f"/api/items/{it['id']}/package").json()["can_manage"] is False
+    assert client.post(f"/api/items/{it['id']}/package/remove", json={"room": "roteiro"}).status_code == 403
+    client.headers["Authorization"] = tok_a
+    assert client.get(f"/api/items/{it['id']}/package").json()["can_manage"] is True

@@ -6,7 +6,7 @@ import { withChecklist } from "./checklist.js";
 
 const STATUS = {
   running: ["RODANDO", "info"], draft: ["RASCUNHO", ""], approved: ["APROVADA", "count"],
-  discarded: ["DESCARTADA", "lock"], error: ["ERRO", "critical"],
+  discarded: ["DESCARTADA", "lock"], removed: ["REMOVIDA", "lock"], error: ["ERRO", "critical"],
 };
 const SOURCE = { ia: "IA (API)", manual: "colada do claude.ai", diretor: "escrita por diretor" };
 const BRIEFING = [
@@ -28,19 +28,24 @@ const badge = (st) => { const [l, c] = STATUS[st] || [st, ""]; return `<span cla
 const ACCENTS = { descricao: "descrição", animacao: "animação", narracao: "narração", duracao: "duração", inicio: "início",
   referencia: "referência", referencias: "referências", composicao: "composição", capitulos: "capítulos", titulo: "título",
   titulos: "títulos", angulo: "ângulo", recomendacao: "recomendação", publicacao: "publicação", producao: "produção",
+  afirmacao: "afirmação", sugestao: "sugestão", acao: "ação", video: "vídeo", audio: "áudio", musica: "música",
   cenario: "cenário", edicao: "edição", revisao: "revisão", conferencia: "conferência", correcao: "correção", transicao: "transição", exportacao: "exportação", resolucao: "resolução",
   graficos: "gráficos", grafico: "gráfico", versao: "versão", ideia: "ideia", conteudo: "conteúdo" };
 const label = (k) => k.split("_").map((w) => ACCENTS[w] || w).join(" ").toUpperCase();
 const empty = (x) => x === undefined || x === null || x === "" || (Array.isArray(x) && !x.length);
 
 /** Mostra qualquer saída JSON em blocos legíveis (textos longos com quebra de linha). */
-function show(v, depth = 0) {
+export function show(v, depth = 0) {
   if (v === null || v === undefined || v === "") return `<span class="dim">—</span>`;
   if (typeof v === "boolean") return v ? "sim" : "não";
   if (typeof v !== "object") return `<span class="pre">${esc(v)}</span>`;
   if (Array.isArray(v)) {
     if (!v.length) return `<span class="dim">—</span>`;
-    if (v.every((x) => typeof x !== "object" || x === null)) return v.map((x) => esc(x)).join(" · ");
+    if (v.every((x) => typeof x !== "object" || x === null)) {
+      // Palavras curtas (tags) numa linha só; frases (pendências, fontes) uma por linha.
+      if (v.every((x) => String(x ?? "").length <= 40)) return v.map((x) => esc(x)).join(" · ");
+      return `<ul style="margin:2px 0;padding-left:18px">${v.map((x) => `<li style="margin:3px 0">${esc(x)}</li>`).join("")}</ul>`;
+    }
     return `<ol class="list">${v.map((x) => `<li><div class="grow">${show(x, depth + 1)}</div></li>`).join("")}</ol>`;
   }
   return Object.entries(v).filter(([, x]) => !empty(x)).map(([k, x]) => `<div style="margin:${depth ? 2 : 8}px 0">
@@ -117,10 +122,11 @@ function html(w, sel) {
     : `<p class="dim">Você vê as versões, mas só o time do canal e o responsável pelo item trabalham nesta etapa.</p>`}`;
 }
 
-export async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); toast("Prompt copiado! Cole num chat novo do claude.ai."); return; } catch { /* sem permissão: mostra para copiar à mão */ }
-  await modal({ title: "Prompt para o claude.ai", wide: true,
-    body: `<p class="dim" style="margin-top:0">Copie tudo (Ctrl+A, Ctrl+C) e cole num chat novo do claude.ai.</p>
+export async function copyText(text, { done = "Prompt copiado! Cole num chat novo do claude.ai.", title = "Prompt para o claude.ai",
+  hint = "Copie tudo (Ctrl+A, Ctrl+C) e cole num chat novo do claude.ai." } = {}) {
+  try { await navigator.clipboard.writeText(text); toast(done); return; } catch { /* sem permissão: mostra para copiar à mão */ }
+  await modal({ title, wide: true,
+    body: `<p class="dim" style="margin-top:0">${esc(hint)}</p>
       <textarea readonly style="width:100%;min-height:50vh">${esc(text)}</textarea>`,
     actions: [{ label: "Fechar", cls: "ghost", value: true }],
     onMount: (r) => r.querySelector("textarea").select() });
@@ -188,7 +194,7 @@ export async function stageWorkModal(itemId, ctx) {
             const res = await withChecklist(itemId, () => api.post(`/stage-outputs/${v.id}/approve`, { choice, use_title: useTitle, keep_others: keepOthers }));
             if (!res) return; // checklist cancelado: a versão continua em rascunho
             xpFeedback(res, () => ctx.refreshHud());
-            toast(`✓ ${esc(w.stage.name)} aprovada`, "xp");
+            toast(`✓ Etapa ${esc(w.stage.name)} aprovada`, "xp");
             changed = true;
             mod.querySelector("[data-close]").click();
           }

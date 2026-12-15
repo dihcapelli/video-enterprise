@@ -1,6 +1,6 @@
 // Calendário editorial: o que foi ao ar, o que está planejado (com risco) e a constância por plataforma.
 import { api } from "../api.js";
-import { esc, fmtDate, formModal, toastErr, today } from "../ui.js";
+import { esc, fmtDate, formModal, hydrateIcons, toastErr, today } from "../ui.js";
 import { directorOptions } from "./shared.js";
 import { editItemModal, newItemModal } from "./production.js";
 
@@ -108,7 +108,8 @@ export async function render(el, params, ctx) {
       <div class="page-head">
         <h1>CALENDÁRIO</h1>
         <div class="row" style="gap:6px">
-          <a class="btn ghost" href="#/production">Produção</a>
+          <a class="btn ghost" href="#/production"><i class="ico" data-ico="film" aria-hidden="true"></i>Produção</a>
+          <a class="btn ghost" href="#/package"><i class="ico" data-ico="box" aria-hidden="true"></i>Aprovados</a>
           <button class="btn primary" data-new>+ Novo item</button>
         </div>
       </div>
@@ -146,6 +147,7 @@ export async function render(el, params, ctx) {
         <h2>CONSTÂNCIA POR PLATAFORMA</h2>
         ${constancyHtml(data.constancy, data.today)}
       </section>`;
+    hydrateIcons(el);
   };
 
   const fetchData = async () => {

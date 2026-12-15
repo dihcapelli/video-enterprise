@@ -17,6 +17,7 @@ from ..services import pipelines as pipelines_svc
 from ..services import platforms as platforms_svc
 from ..services import production as production_svc
 from ..services import stage_ai
+from ..services.errors import DomainError
 from .deps import DB, Me
 
 router = APIRouter()
@@ -411,6 +412,39 @@ def stage_rooms():
 def install_animation_pipeline(db: DB, me: Me):
     """Cria o pipeline "Esteira Animação 2D" com os agentes das salas já ligados às etapas."""
     return pipelines_svc.to_out(db, stage_ai.install_animation_pipeline(db, me))
+
+
+@router.get("/package", tags=["esteira"])
+def package_list(db: DB, me: Me, channel_id: int | None = None):
+    """Pacote de produção: itens com etapas aprovadas na esteira com IA."""
+    return stage_ai.package_list(db, channel_id)
+
+
+@router.get("/items/{item_id}/package", tags=["esteira"])
+def item_package(item_id: int, db: DB, me: Me):
+    """O que cada etapa aprovou para o item (narração, cenas, prompts, legendas...), mesmo depois de avançar."""
+    out = stage_ai.package(db, item_id)
+    try:
+        perm.require_item(db, me, item_id, manage=True)
+        out["can_manage"] = True
+    except DomainError:
+        out["can_manage"] = False
+    return out
+
+
+class PackageRemoveIn(BaseModel):
+    room: str | None = Field(default=None, max_length=60)  # sem etapa = limpar tudo
+
+
+@router.post("/items/{item_id}/package/remove", tags=["esteira"])
+def item_package_remove(item_id: int, body: PackageRemoveIn, db: DB, me: Me):
+    """Tira dos Aprovados uma etapa (ou todas) e volta o item para ela, para ser refeita. Dono do time ou collab."""
+    perm.require_item(db, me, item_id, manage=True)
+    r = stage_ai.remove_approved(db, item_id, [body.room] if body.room else None)
+    what = f"a etapa {r['rooms'][0]}" if body.room else "todas as etapas"
+    ev.item(db, "item_moved", r["item"], me, f"removeu dos aprovados {what} do item",
+            body=f"Voltou para: {r['stage']}" if r["moved"] else "O item continua na mesma etapa")
+    return r
 
 
 @router.get("/items/{item_id}/stage-work", tags=["esteira"])
