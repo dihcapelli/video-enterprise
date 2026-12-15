@@ -46,7 +46,7 @@ def bootstrap(session_factory=SessionLocal, demo: bool | None = None) -> None:
             seed.seed_demo(session)
         platforms.ensure_platforms(session)
         agents.seed_examples(session, demo=settings.seed_demo if demo is None else demo)
-        stage_ai.link_edicao_room(session)
+        stage_ai.link_new_rooms(session)
 
 
 async def agent_scheduler(session_factory=SessionLocal, every: float = 30.0) -> None:

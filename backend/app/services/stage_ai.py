@@ -51,6 +51,7 @@ ROOMS: dict[str, dict] = {
     "embalagem": {"name": "Embalagem", "approval": "Escolher título e thumb", "choice": "embalagem"},
     "producao": {"name": "Plano de animação", "approval": "Revisar a lista de cenas", "choice": None},
     "edicao": {"name": "Edição", "approval": "Conferir o pacote de edição", "choice": None},
+    "revisao": {"name": "Revisão", "approval": "Conferir a revisão depois de assistir ao vídeo", "choice": None},
     "publicacao": {"name": "Publicação", "approval": "Último ok antes de publicar", "choice": None},
 }
 
@@ -81,7 +82,7 @@ ANIMATION_STAGES = [
     ("Embalagem", 2, 10, "embalagem"),
     ("Plano de animação", 2, 15, "producao"),
     ("Animação / Edição", 5, 25, "edicao"),
-    ("Revisão", 1, 10, None),
+    ("Revisão", 1, 10, "revisao"),
     ("Publicação", 1, 20, "publicacao"),
 ]
 
@@ -196,7 +197,7 @@ def summarize(room: str, etapas: dict[str, dict]) -> dict:
     if pesq is not None:
         out["pesquisa"] = {"ideia_escolhida": pesq.get("ideia_escolhida")}
     emb = etapas.get("embalagem")
-    if emb is not None and room in ("producao", "publicacao"):
+    if emb is not None and room in ("producao", "revisao", "publicacao"):
         out["embalagem"] = {
             "titulo_escolhido": emb.get("titulo_escolhido"),
             "thumb_escolhida": emb.get("thumb_escolhida"),
@@ -204,12 +205,30 @@ def summarize(room: str, etapas: dict[str, dict]) -> dict:
             "declarar_ia": emb.get("declarar_ia"),
         }
     rot = etapas.get("roteiro")
-    if rot is not None and room == "edicao":  # a narração já vem no plano de cenas
-        out["roteiro"] = {k: rot.get(k) for k in ("angulo_autoral", "fontes", "pontos_a_verificar")}
+    if rot is not None and room in ("edicao", "revisao"):  # a narração já vem no plano de cenas
+        out["roteiro"] = {k: rot.get(k) for k in ("angulo_autoral", "fato_surpreendente", "fontes", "pontos_a_verificar")}
     ed = etapas.get("edicao")
-    if ed is not None:  # o pacote de edição é grande; as outras salas só precisam do que a Revisão conferiu
+    if ed is not None and room == "revisao":  # sem as legendas: repetem a narração
+        out["edicao"] = {k: ed.get(k) for k in ("narracao_longo", "narracao_short", "trilha", "efeitos_sonoros",
+                                                 "pontos_para_revisao")}
+        for fmt in ("longo", "short"):
+            out["edicao"][f"timeline_{fmt}"] = [
+                {k: c.get(k) for k in ("cena", "inicio_s", "fim_s", "texto_na_tela")} for c in _lista(ed.get(f"timeline_{fmt}"))]
+    elif ed is not None:  # o pacote de edição é grande; as outras salas só precisam do que a Revisão conferiu
         out["edicao"] = {"pontos_para_revisao": ed.get("pontos_para_revisao")}
+    rev = etapas.get("revisao")
+    if rev is not None:
+        out["revisao"] = {"veredito": rev.get("veredito"), "pontos_pendentes": rev.get("pontos_pendentes")}
     prod = etapas.get("producao")
+    if prod is not None and room == "revisao":
+        com_narracao = ed is None  # sem pacote de edição, a narração vem do plano
+        out["producao"] = {
+            **{k: [{c_k: c.get(c_k) for c_k in ("n", "inicio_s", "duracao_s", "tipo_visual", "cena", "texto_na_tela",
+                                                 *(("narracao",) if com_narracao else ()))}
+                   for c in _lista(prod.get(k))] for k in ("plano_longo", "plano_short")},
+            "referencias_oficiais": prod.get("referencias_oficiais"),
+            "declarar_ia": prod.get("declarar_ia"),
+        }
     if prod is not None and room == "edicao":
         out["producao"] = {
             "estilo_visual_resumo": prod.get("estilo_visual_resumo"),
@@ -683,31 +702,38 @@ def install_animation_pipeline(session: Session, director_id: int | None):
     return p
 
 
-UPGRADE_EDICAO_KEY = "upgrade_sala_edicao"
+# Salas que chegaram depois da Esteira Animação 2D instalada: (sala, nome da etapa).
+NEW_ROOMS = (("edicao", "Animação / Edição"), ("revisao", "Revisão"))
 
 
-def link_edicao_room(session: Session) -> bool:
-    """Uma vez só: liga a sala de Edição à etapa "Animação / Edição" da Esteira Animação 2D já instalada.
+def upgrade_key(room: str) -> str:
+    return f"upgrade_sala_{room}"
 
-    Só preenche uma etapa sem agente e não apaga nada. A marca em app_settings impede que a etapa seja religada
-    depois que um diretor tirar o agente dela de propósito.
+
+def link_new_rooms(session: Session) -> list[str]:
+    """Uma vez por sala: liga as salas novas às etapas da Esteira Animação 2D já instalada.
+
+    Só preenche uma etapa sem agente e não apaga nada. A marca em app_settings (uma por sala) impede que a etapa
+    seja religada depois que um diretor tirar o agente dela de propósito. Devolve as salas ligadas agora.
     """
     from ..models import AppSetting, PipelineStage
 
-    if session.get(AppSetting, UPGRADE_EDICAO_KEY):
-        return False
-    linked = False
+    linked: list[str] = []
     p = session.scalar(select(PipelineRepo.model).where(PipelineRepo.model.name == ANIMATION_PIPELINE))
-    stage = p and session.scalar(select(PipelineStage).where(PipelineStage.pipeline_id == p.id,
-                                                             PipelineStage.name == "Animação / Edição"))
-    if stage is not None and stage.agent_id is None:
-        agent = next((a for a in AgentRepo(session).list(Agent.runner == "llm", order_by=Agent.id)
-                      if agent_room(a) == "edicao"), None)
-        if agent is None:
-            out = agents_svc.create_from_template(session, "sala_edicao", None, {"status": "active"})
-            agent = AgentRepo(session).get(out["id"])
-        stage.agent_id = agent.id
-        linked = True
-    session.add(AppSetting(key=UPGRADE_EDICAO_KEY, value="1"))
+    for room, stage_name in NEW_ROOMS:
+        if session.get(AppSetting, upgrade_key(room)):
+            continue
+        stage = p and session.scalar(select(PipelineStage).where(PipelineStage.pipeline_id == p.id,
+                                                                 PipelineStage.name == stage_name))
+        if stage is not None and stage.agent_id is None:
+            agent = next((a for a in AgentRepo(session).list(Agent.runner == "llm", order_by=Agent.id)
+                          if agent_room(a) == room), None)
+            if agent is None:
+                out = agents_svc.create_from_template(session, f"sala_{room}", None, {"status": "active"})
+                agent = AgentRepo(session).get(out["id"])
+            stage.agent_id = agent.id
+            linked.append(room)
+        session.add(AppSetting(key=upgrade_key(room), value="1"))
+        session.flush()
     session.commit()
     return linked
