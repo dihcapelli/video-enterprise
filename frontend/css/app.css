@@ -226,6 +226,12 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .card .card-alerts { font-size: 16px; color: var(--orange); margin: 4px 0; }
 .card .card-alerts .crit { color: var(--red); }
 .card .card-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+/* botões de ícone (card da Produção): ícone pixel grande, rótulo no title */
+.btn.ico-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 34px; min-height: 32px; padding: 5px 7px; }
+.btn.ico-btn .ico { width: 18px; height: 18px; }
+.btn.ico-btn b { font-weight: normal; }
+.btn.ico-btn.ai { border-color: var(--gold); }
+.page-head .btn .ico { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
 .channel-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; }
 .channel-tabs .btn.active { background: #a07b12; }
 

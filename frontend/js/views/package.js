@@ -1,7 +1,7 @@
 // Aprovados: o que cada etapa da esteira com IA aprovou para um item, para levar às ferramentas de produção
 // (narração no ElevenLabs, prompts na IA de imagem/animação, legendas no YouTube), mesmo depois de o card avançar.
 import { api } from "../api.js";
-import { esc, fmtDateTime, toast, toastErr } from "../ui.js";
+import { esc, fmtDateTime, hydrateIcons, toast, toastErr } from "../ui.js";
 import { copyText, show } from "./stage_ai.js";
 
 const store = (k, v) => { try { localStorage.setItem(`studio.pkg.${k}`, v); } catch { /* sem armazenamento */ } };
@@ -132,9 +132,9 @@ export async function render(el, params) {
       <div class="page-head">
         <h1>APROVADOS</h1>
         <div class="row" style="gap:6px">
-          <a class="btn ghost" href="#/production">Produção</a>
-          <a class="btn ghost" href="#/calendar">📅 Calendário</a>
-          <a class="btn ghost" href="#/pipelines">Pipelines</a>
+          <a class="btn ghost" href="#/production"><i class="ico" data-ico="film" aria-hidden="true"></i>Produção</a>
+          <a class="btn ghost" href="#/calendar"><i class="ico" data-ico="cal" aria-hidden="true"></i>Calendário</a>
+          <a class="btn ghost" href="#/pipelines"><i class="ico" data-ico="pipeline" aria-hidden="true"></i>Pipelines</a>
         </div>
       </div>
       <section class="panel">
@@ -152,6 +152,7 @@ export async function render(el, params) {
       </section>
       ${pk && !pk.sections.length ? `<section class="panel"><p class="empty">Este vídeo ainda não tem etapa aprovada pela esteira com IA.</p></section>` : ""}
       ${pk ? pk.sections.map((s, i) => sectionHtml(s, i, model)).join("") : ""}`;
+    hydrateIcons(el);
   };
 
   const sec = (room) => pk?.sections.find((s) => s.room === room)?.content || {};
