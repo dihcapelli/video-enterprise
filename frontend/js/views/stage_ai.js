@@ -28,7 +28,8 @@ const badge = (st) => { const [l, c] = STATUS[st] || [st, ""]; return `<span cla
 const ACCENTS = { descricao: "descrição", animacao: "animação", narracao: "narração", duracao: "duração", inicio: "início",
   referencia: "referência", referencias: "referências", composicao: "composição", capitulos: "capítulos", titulo: "título",
   titulos: "títulos", angulo: "ângulo", recomendacao: "recomendação", publicacao: "publicação", producao: "produção",
-  cenario: "cenário", graficos: "gráficos", grafico: "gráfico", versao: "versão", ideia: "ideia", conteudo: "conteúdo" };
+  cenario: "cenário", edicao: "edição", revisao: "revisão", conferencia: "conferência", correcao: "correção", transicao: "transição", exportacao: "exportação", resolucao: "resolução",
+  graficos: "gráficos", grafico: "gráfico", versao: "versão", ideia: "ideia", conteudo: "conteúdo" };
 const label = (k) => k.split("_").map((w) => ACCENTS[w] || w).join(" ").toUpperCase();
 const empty = (x) => x === undefined || x === null || x === "" || (Array.isArray(x) && !x.length);
 

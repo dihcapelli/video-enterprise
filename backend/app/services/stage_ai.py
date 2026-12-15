@@ -50,6 +50,8 @@ ROOMS: dict[str, dict] = {
     "roteiro": {"name": "Roteiro", "approval": "Conferir o ângulo autoral e as fontes", "choice": None},
     "embalagem": {"name": "Embalagem", "approval": "Escolher título e thumb", "choice": "embalagem"},
     "producao": {"name": "Plano de animação", "approval": "Revisar a lista de cenas", "choice": None},
+    "edicao": {"name": "Edição", "approval": "Conferir o pacote de edição", "choice": None},
+    "revisao": {"name": "Revisão", "approval": "Conferir a revisão depois de assistir ao vídeo", "choice": None},
     "publicacao": {"name": "Publicação", "approval": "Último ok antes de publicar", "choice": None},
 }
 
@@ -79,8 +81,8 @@ ANIMATION_STAGES = [
     ("Roteiro", 3, 15, "roteiro"),
     ("Embalagem", 2, 10, "embalagem"),
     ("Plano de animação", 2, 15, "producao"),
-    ("Animação / Edição", 5, 25, None),
-    ("Revisão", 1, 10, None),
+    ("Animação / Edição", 5, 25, "edicao"),
+    ("Revisão", 1, 10, "revisao"),
     ("Publicação", 1, 20, "publicacao"),
 ]
 
@@ -195,14 +197,48 @@ def summarize(room: str, etapas: dict[str, dict]) -> dict:
     if pesq is not None:
         out["pesquisa"] = {"ideia_escolhida": pesq.get("ideia_escolhida")}
     emb = etapas.get("embalagem")
-    if emb is not None and room in ("producao", "publicacao"):
+    if emb is not None and room in ("producao", "revisao", "publicacao"):
         out["embalagem"] = {
             "titulo_escolhido": emb.get("titulo_escolhido"),
             "thumb_escolhida": emb.get("thumb_escolhida"),
             **({"prompt_imagem": emb.get("prompt_imagem")} if room == "producao" else {}),
             "declarar_ia": emb.get("declarar_ia"),
         }
+    rot = etapas.get("roteiro")
+    if rot is not None and room in ("edicao", "revisao"):  # a narração já vem no plano de cenas
+        out["roteiro"] = {k: rot.get(k) for k in ("angulo_autoral", "fato_surpreendente", "fontes", "pontos_a_verificar")}
+    ed = etapas.get("edicao")
+    if ed is not None and room == "revisao":  # sem as legendas: repetem a narração
+        out["edicao"] = {k: ed.get(k) for k in ("narracao_longo", "narracao_short", "trilha", "efeitos_sonoros",
+                                                 "pontos_para_revisao")}
+        for fmt in ("longo", "short"):
+            out["edicao"][f"timeline_{fmt}"] = [
+                {k: c.get(k) for k in ("cena", "inicio_s", "fim_s", "texto_na_tela")} for c in _lista(ed.get(f"timeline_{fmt}"))]
+    elif ed is not None:  # o pacote de edição é grande; as outras salas só precisam do que a Revisão conferiu
+        out["edicao"] = {"pontos_para_revisao": ed.get("pontos_para_revisao")}
+    rev = etapas.get("revisao")
+    if rev is not None:
+        out["revisao"] = {"veredito": rev.get("veredito"), "pontos_pendentes": rev.get("pontos_pendentes")}
     prod = etapas.get("producao")
+    if prod is not None and room == "revisao":
+        com_narracao = ed is None  # sem pacote de edição, a narração vem do plano
+        out["producao"] = {
+            **{k: [{c_k: c.get(c_k) for c_k in ("n", "inicio_s", "duracao_s", "tipo_visual", "cena", "texto_na_tela",
+                                                 *(("narracao",) if com_narracao else ()))}
+                   for c in _lista(prod.get(k))] for k in ("plano_longo", "plano_short")},
+            "referencias_oficiais": prod.get("referencias_oficiais"),
+            "declarar_ia": prod.get("declarar_ia"),
+        }
+    if prod is not None and room == "edicao":
+        out["producao"] = {
+            "estilo_visual_resumo": prod.get("estilo_visual_resumo"),
+            "biblioteca_assets": [{"id": a.get("id"), "tipo": a.get("tipo"), "descricao": a.get("descricao")}
+                                  for a in _lista(prod.get("biblioteca_assets"))],
+            **{k: [{c_k: c_v for c_k, c_v in c.items() if c_k != "prompt_imagem"} for c in _lista(prod.get(k))]
+               for k in ("plano_longo", "plano_short")},
+            "referencias_oficiais": prod.get("referencias_oficiais"),
+            "declarar_ia": prod.get("declarar_ia"),
+        }
     if prod is not None and room == "publicacao":
         def cenas(k: str) -> list[dict]:
             return [{"n": c.get("n"), "inicio_s": c.get("inicio_s"), "duracao_s": c.get("duracao_s"),
@@ -369,6 +405,7 @@ def run_generation(bind, output_id: int) -> None:
             if not agent:
                 raise Invalid("O agente desta etapa foi excluído.")
             obj, raw = call_model(agent, system_prompt(agent, o.room), json.loads(o.input_json or "{}"))
+            obj = enrich(o.room, obj)
             o.output_json, o.output_raw, o.status = json.dumps(obj, ensure_ascii=False), raw, "draft"
         except DomainError as e:
             o.status, o.error = "error", e.message
@@ -413,6 +450,65 @@ def parse_pasted(text: str) -> dict:
     raise Invalid("O JSON colado está inválido. Peça ao Claude para responder só com o bloco ```json.")
 
 
+# ---------------------------------------------------------------- legendas da sala de Edição
+SRT_LINE = 42  # caracteres por legenda (uma linha confortável no celular)
+
+
+def _srt_time(s: float) -> str:
+    ms = max(0, round(s * 1000))
+    return f"{ms // 3_600_000:02d}:{ms // 60_000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+
+
+def _num(v) -> float | None:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def build_srt(narracao: list, timeline: list) -> str:
+    """Legendas a partir da narração de cada cena e dos tempos da timeline (sem gastar tokens do modelo).
+
+    Cada cena é quebrada em blocos de até SRT_LINE caracteres, com o tempo dividido pelo tamanho de cada bloco.
+    """
+    textos = {str(n.get("cena")): n.get("texto") for n in _lista(narracao) if isinstance(n.get("texto"), str)}
+    blocos, i = [], 1
+    for c in sorted(_lista(timeline), key=lambda c: _num(c.get("inicio_s")) or 0):
+        ini, fim = _num(c.get("inicio_s")), _num(c.get("fim_s"))
+        texto = textos.get(str(c.get("cena")), "")
+        texto = re.sub(r"\[[^\]]*\]", " ", texto).replace("*", "")
+        palavras = texto.split()
+        if ini is None or fim is None or fim <= ini or not palavras:
+            continue
+        partes, atual = [], ""
+        for w in palavras:
+            if atual and len(atual) + 1 + len(w) > SRT_LINE:
+                partes.append(atual)
+                atual = w
+            else:
+                atual = f"{atual} {w}".strip()
+        partes.append(atual)
+        total, t = sum(len(p) for p in partes), ini
+        for p in partes:
+            dur = (fim - ini) * len(p) / total
+            blocos.append(f"{i}\n{_srt_time(t)} --> {_srt_time(t + dur)}\n{p}\n")
+            t += dur
+            i += 1
+    return "\n".join(blocos)
+
+
+def enrich(room: str, obj: dict) -> dict:
+    """Completa a saída com o que o Studio calcula sozinho (hoje: as legendas da sala de Edição)."""
+    if room != "edicao":
+        return obj
+    obj = dict(obj)
+    for fmt in ("longo", "short"):
+        srt = build_srt(obj.get(f"narracao_{fmt}"), obj.get(f"timeline_{fmt}"))
+        if srt:
+            obj[f"legendas_srt_{fmt}"] = srt
+    return obj
+
+
 def save_pasted(session: Session, item_id: int, me: int | None, resposta: str | None = None,
                 objeto: dict | None = None, feedback: str = "") -> StageOutput:
     it, stage, agent, room = _context(session, item_id)
@@ -421,6 +517,7 @@ def save_pasted(session: Session, item_id: int, me: int | None, resposta: str | 
         obj, raw, source = objeto, json.dumps(objeto, ensure_ascii=False), "diretor"
     else:
         obj, raw, source = parse_pasted(resposta or ""), resposta or "", "manual"
+    obj = enrich(room, obj)
     entrada = build_input(session, it, room, fb)
     o = _new_version(session, it, stage, agent, room, me, source=source, status="draft", feedback=fb,
                      input_json=json.dumps(entrada, ensure_ascii=False, default=str),
@@ -603,3 +700,40 @@ def install_animation_pipeline(session: Session, director_id: int | None):
                                          "Plano de animação → Animação/Edição → Revisão → Publicação.")
     session.commit()
     return p
+
+
+# Salas que chegaram depois da Esteira Animação 2D instalada: (sala, nome da etapa).
+NEW_ROOMS = (("edicao", "Animação / Edição"), ("revisao", "Revisão"))
+
+
+def upgrade_key(room: str) -> str:
+    return f"upgrade_sala_{room}"
+
+
+def link_new_rooms(session: Session) -> list[str]:
+    """Uma vez por sala: liga as salas novas às etapas da Esteira Animação 2D já instalada.
+
+    Só preenche uma etapa sem agente e não apaga nada. A marca em app_settings (uma por sala) impede que a etapa
+    seja religada depois que um diretor tirar o agente dela de propósito. Devolve as salas ligadas agora.
+    """
+    from ..models import AppSetting, PipelineStage
+
+    linked: list[str] = []
+    p = session.scalar(select(PipelineRepo.model).where(PipelineRepo.model.name == ANIMATION_PIPELINE))
+    for room, stage_name in NEW_ROOMS:
+        if session.get(AppSetting, upgrade_key(room)):
+            continue
+        stage = p and session.scalar(select(PipelineStage).where(PipelineStage.pipeline_id == p.id,
+                                                                 PipelineStage.name == stage_name))
+        if stage is not None and stage.agent_id is None:
+            agent = next((a for a in AgentRepo(session).list(Agent.runner == "llm", order_by=Agent.id)
+                          if agent_room(a) == room), None)
+            if agent is None:
+                out = agents_svc.create_from_template(session, f"sala_{room}", None, {"status": "active"})
+                agent = AgentRepo(session).get(out["id"])
+            stage.agent_id = agent.id
+            linked.append(room)
+        session.add(AppSetting(key=upgrade_key(room), value="1"))
+        session.flush()
+    session.commit()
+    return linked
