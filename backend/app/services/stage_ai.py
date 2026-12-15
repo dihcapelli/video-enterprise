@@ -172,12 +172,28 @@ def _versions(session: Session, item_id: int, room: str | None = None) -> list[S
     )
 
 
-def approved_by_room(session: Session, item_id: int) -> dict[str, dict]:
-    """Última versão aprovada de cada sala (chave = sala; agente genérico = nome da etapa)."""
+def approved_by_room(session: Session, item_id: int, before: ProductionItem | None = None) -> dict[str, dict]:
+    """Última versão aprovada de cada sala (chave = sala; agente genérico = nome da etapa).
+
+    Com `before`, só as etapas que vêm antes da etapa atual desse item: ao refazer uma etapa (item que voltou),
+    as aprovações de etapas posteriores não entram no prompt.
+    """
     rows = StageOutputRepo(session).list(
         StageOutput.item_id == item_id, StageOutput.status == "approved",
         order_by=[StageOutput.approved_at.desc(), StageOutput.id.desc()],
     )
+    if before is not None and before.stage_id:
+        from . import production as production_svc
+
+        stages = production_svc._stages_for(session, before)[0]
+        pos = {st.id: i for i, st in enumerate(stages)}
+        pos_name = {st.name: i for i, st in enumerate(stages)}
+        atual = pos.get(before.stage_id)
+        if atual is not None:
+            def anterior(o: StageOutput) -> bool:
+                i = pos.get(o.stage_id, pos_name.get(o.stage_name))
+                return i is None or i < atual
+            rows = [o for o in rows if anterior(o)]
     out: dict[str, dict] = {}
     for o in rows:
         key = o.room if o.room in ROOMS else (o.stage_name or o.room)
@@ -280,7 +296,7 @@ def build_input(session: Session, item: ProductionItem, room: str, feedback: str
         "video": {"pauta": item.description or item.title, "formato": item.format or b.get("formatos", ""),
                   "titulo": item.title},
     }
-    etapas = approved_by_room(session, item.id)
+    etapas = approved_by_room(session, item.id, before=item)
     etapas.pop(room, None)
     entrada["etapas_aprovadas"] = summarize(room, etapas)
     if room == "pesquisa":

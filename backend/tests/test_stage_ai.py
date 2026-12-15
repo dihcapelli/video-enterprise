@@ -436,7 +436,7 @@ def test_remove_stage_keeps_earlier_ones_and_moves_item_back(client, room, stage
     assert work["versions"][0]["status"] == "removed"
     p = client.post(f"/api/items/{it['id']}/stage-work/prompt", json={}).json()
     entrada = json.loads(p["text"].split("```json\n")[-1].rsplit("\n```", 1)[0])
-    assert set(antes[: antes.index(room)]) <= set(entrada["etapas_aprovadas"]) and room not in entrada["etapas_aprovadas"]
+    assert set(entrada["etapas_aprovadas"]) == set(antes[: antes.index(room)])  # só as anteriores
 
 
 def test_remove_stage_ahead_of_item_does_not_move_and_clear_all(client):
