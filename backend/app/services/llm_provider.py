@@ -21,10 +21,12 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from sqlalchemy.orm import Session
 
 from ..repositories import SettingRepo
+from . import netguard
 from .errors import DomainError, Invalid
 
 MODES = ("local", "api")
@@ -164,6 +166,24 @@ def reset_config(session: Session) -> dict:
     return public_config(session)
 
 
+def _host(url: str) -> str:
+    return (urlsplit(url or "").hostname or "").lower()
+
+
+def key_hosts() -> set[str]:
+    """Domínios que podem receber a chave da API: o da LLM_API_BASE_URL do .env e os de LLM_ALLOWED_HOSTS.
+
+    A URL base pode ser trocada pela tela Motor LLM; sem esta lista, um diretor (ou uma sessão roubada) poderia
+    apontar a URL para um servidor dele e receber a chave no cabeçalho Authorization em "Testar conexão"."""
+    hosts = {h.strip().lower() for h in os.getenv("LLM_ALLOWED_HOSTS", "").split(",") if h.strip()}
+    env_host = _host(os.getenv("LLM_API_BASE_URL", ""))
+    return hosts | ({env_host} if env_host else set())
+
+
+def key_host_allowed(url: str) -> bool:
+    return _host(url) in key_hosts()
+
+
 def _target(cfg: dict, mode: str, model: str | None = None) -> tuple[str, str, str]:
     """(base_url, modelo, chave) do modo pedido."""
     if mode == "local":
@@ -172,7 +192,12 @@ def _target(cfg: dict, mode: str, model: str | None = None) -> tuple[str, str, s
     if not key_env_allowed(key_env):  # ajuste antigo salvo pela tela com outra variável: não lê
         raise LlmError(f"A variável {key_env} não pode ser usada como chave. Escolha uma que comece com {KEY_ENV_PREFIX} "
                        "em TI & IA → Motor LLM (ou inclua o nome em LLM_ENV_ALLOW no .env).")
-    return cfg["api_base_url"].rstrip("/"), model or cfg["api_model"], os.getenv(key_env, "")
+    base = cfg["api_base_url"].rstrip("/")
+    if base and os.getenv(key_env) and not key_host_allowed(base):
+        raise LlmError(f"A chave da API só é enviada para os domínios liberados no servidor, e {_host(base)} não está entre "
+                       "eles. Use a URL do provedor configurado (LLM_API_BASE_URL) ou peça para incluir o domínio em "
+                       "LLM_ALLOWED_HOSTS no .env / Render.")
+    return base, model or cfg["api_model"], os.getenv(key_env, "")
 
 
 def _configured(cfg: dict, mode: str) -> bool:
@@ -189,6 +214,15 @@ def _ollama_root(base_url: str) -> str:
     return base.removesuffix("/v1")
 
 
+def _guarded(url: str) -> bool:
+    """O Ollama do .env (ou o padrão, localhost:11434) é confiável; qualquer outro endereço passa pelo netguard,
+    que recusa rede interna e metadados da nuvem (SSRF), salvo WEBHOOK_ALLOW_PRIVATE=1 numa instalação local."""
+    trusted = (os.getenv("OLLAMA_BASE_URL") or str(FIELDS["local_base_url"][1])).rstrip("/")
+    a, b = urlsplit(url), urlsplit(trusted)
+    same = (a.scheme, a.hostname, a.port) == (b.scheme, b.hostname, b.port)
+    return not same
+
+
 def _http(method: str, url: str, body: dict | None = None, headers: dict | None = None,
           timeout: float = 30) -> dict:
     data = json.dumps(body).encode() if body is not None else None
@@ -198,7 +232,8 @@ def _http(method: str, url: str, body: dict | None = None, headers: dict | None 
                                           # provedores (ex.: Groq) recusa com 403 antes mesmo de olhar a chave.
                                           "User-Agent": "Studio16/1.0",
                                           **(headers or {})})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    opener = netguard.safe_urlopen if _guarded(url) else urllib.request.urlopen
+    with opener(req, timeout=timeout) as resp:
         raw = resp.read().decode("utf-8", "replace")
     return json.loads(raw) if raw.strip() else {}
 
@@ -230,6 +265,9 @@ def ollama_status(session: Session, base_url: str | None = None) -> dict:
     t0 = time.monotonic()
     try:
         data = _http("GET", _ollama_root(base) + "/api/tags", timeout=4)
+    except Invalid as e:  # endereço recusado pelo netguard
+        return {"online": False, "base_url": base, "models": [], "active_model": cfg["local_model"],
+                "active_installed": False, "error": str(e), "detail": str(e)}
     except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, json.JSONDecodeError) as e:
         reason = getattr(e, "reason", e)
         return {"online": False, "base_url": base, "models": [], "active_model": cfg["local_model"],
@@ -255,7 +293,8 @@ def status(session: Session) -> dict:
         "fallback": cfg["fallback"],
         "local": ollama_status(session),
         "api": {"configured": _configured(cfg, "api"), "base_url": cfg["api_base_url"], "model": cfg["api_model"],
-                "key_env": cfg["api_key_env"], "key_set": bool(os.getenv(cfg["api_key_env"] or ""))},
+                "key_env": cfg["api_key_env"], "key_set": bool(os.getenv(cfg["api_key_env"] or "")),
+                "host_allowed": not cfg["api_base_url"] or key_host_allowed(cfg["api_base_url"])},
     }
 
 

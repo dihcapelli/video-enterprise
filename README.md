@@ -102,8 +102,10 @@ A documentação interativa da API fica em **http://localhost:8000/api/docs**.
 | `ALLOW_SCRIPT_AGENTS` | `0` | `1` = permite agentes do tipo Script (só arquivos da pasta `agents/scripts`) |
 | `WEBHOOK_ALLOW_PRIVATE` | `0` | `1` = deixa agentes Webhook chamarem `localhost` e a rede interna (ex.: n8n ou Ollama no mesmo computador). Desligado, só endereços públicos; `169.254.x` (metadados da nuvem) fica sempre bloqueado. Deixe `0` no Render |
 | `LLM_ENV_ALLOW` | — | O campo "variável da chave" do Motor LLM só aceita nomes com prefixo `LLM_` (ou o `LLM_API_KEY_ENV`). Outros nomes, só se listados aqui, separados por vírgula |
+| `LLM_ALLOWED_HOSTS` | — | Domínios extras que podem receber a chave da API do Motor LLM, separados por vírgula. A chave só é enviada ao domínio de `LLM_API_BASE_URL` e aos listados aqui; se alguém trocar a URL na tela por outro domínio, o Studio recusa e não envia a chave. As URLs do Motor LLM também passam pela mesma proteção dos webhooks (rede interna só com `WEBHOOK_ALLOW_PRIVATE=1`; o `OLLAMA_BASE_URL` do `.env` é sempre aceito) |
+| `PUSH_ALLOWED_HOSTS` | — | Domínios extras aceitos como serviço de push. Por padrão só os dos navegadores (Google/Chrome, Mozilla/Firefox, Apple/Safari e Microsoft/Edge) |
 
-**Login:** 5 senhas erradas seguidas para o mesmo diretor trancam o login dele por 15 minutos (resposta 429). Cabeçalhos de segurança (CSP, `X-Frame-Options`, `nosniff`, HSTS atrás de HTTPS) são enviados em todas as respostas, exceto na documentação `/docs`.
+**Login:** 5 senhas erradas seguidas para o mesmo diretor trancam o login dele por 15 minutos (resposta 429). Cabeçalhos de segurança (CSP, `X-Frame-Options`, `nosniff`, HSTS atrás de HTTPS) são enviados em todas as respostas, exceto na documentação `/docs`. Webhooks e o Motor LLM conectam no mesmo IP que foi conferido (proteção contra DNS rebinding) e não usam proxy do sistema; avisos no celular só são enviados para os serviços de push dos navegadores.
 
 ### TI & IA (agentes)
 Menu **TI & IA** → **+ Novo agente** → escolha um modelo pronto (gerador de pautas, roteirista, analista, relatório de KPIs, resumo de avisos, backup, webhook, script, checklist) e ajuste.
@@ -272,7 +274,7 @@ Cada diretor abre `http://IP-DA-MÁQUINA:8000`, toca na própria sala e digita a
 
 1. **Render → New → Web Service** e escolha este repositório e a branch publicada.
 2. Language **Docker** (usa o `Dockerfile`), região **Oregon (US West)** (perto do Supabase us-west-2), instância **Free** e, em Advanced, **Health Check Path** `/api/health`. A porta é a que o Render informa.
-3. **Environment**: `DATABASE_URL` (Supabase → Connect → Session pooler, com a senha), `SEED_DEMO=0`, `YOUTUBE_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` e, quando houver, `ANTHROPIC_API_KEY`. `STUDIO_SECRET` é opcional: sem ele, a chave de login fica guardada no banco e continua a mesma.
+3. **Environment**: `DATABASE_URL` (Supabase → Connect → Session pooler, com a senha), `SEED_DEMO=0`, `YOUTUBE_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `STUDIO_SECRET` e, quando houver, `ANTHROPIC_API_KEY`. `STUDIO_SECRET` é recomendado (texto longo e aleatório, ex.: `python -c "import secrets; print(secrets.token_urlsafe(48))"`): sem ele, a chave que assina os logins fica guardada no banco, e quem lê o banco poderia criar logins. Ao definir, todos entram de novo uma vez.
 4. **Deploy**. Na primeira subida o Studio cria as tabelas e os índices que faltam e liga o RLS; nada é apagado. Cada push na branch publica sozinho.
 
 Cuidados:
