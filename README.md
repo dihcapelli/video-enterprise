@@ -15,9 +15,10 @@ tarefas e etapas de produção dá XP, e o level mostra o volume de entregas.
 - **Canais = times/departamentos**: cada canal é um departamento completo que opera em **várias plataformas** (YouTube, TikTok, Instagram...). A ficha do time mostra num único painel, separado por plataforma, a produção, as tarefas, os KPIs e os avisos, além dos agentes ligados ao time.
 - **TI & IA › Orquestrador**: motor LLM híbrido (**Ollama local** ou **API compatível com OpenAI**), arquiteto que transforma uma demanda escrita num agente estruturado, e executor com loop de passos, ferramentas de um catálogo fechado e log de cada etapa.
 - **TI & IA**: hub de robôs, agentes de IA (Claude), webhooks e scripts que os diretores criam, configuram, conectam a um time/plataforma, executam e acompanham pelo histórico.
-- **Produção**: canais/perfis (nicho, status, responsável, prioridade, tags), um **pipeline padrão** compartilhado e **pipelines específicos** por canal, kanban e avisos de itens parados, atrasados ou bloqueados. Cada card tem **💬 comentários** (todo diretor comenta e o time é avisado no correio) e o **histórico** das etapas; ao finalizar, o item guarda o **link publicado** e a data em que foi ao ar.
+- **Produção**: canais/perfis (nicho, status, responsável, prioridade, tags), um **pipeline padrão** compartilhado e **pipelines específicos** por canal, kanban e avisos de itens parados, atrasados ou bloqueados. Cada card tem **💬 comentários** (todo diretor comenta e o time é avisado no correio) e o **histórico** das etapas; ao finalizar, o item guarda o **link publicado** e a data em que foi ao ar. Os botões do card usam ícones pixel (IA, voltar, mover, editar, cortes, bloquear, comentários), com o nome da função ao passar o mouse.
 - **Gerencial** (pela Sala do Diretor): Financeiro, Marketing, Dados/KPIs, Operações, Ajustes e **Ideias & Radar**.
-- **Esteira com IA por etapa**: cada etapa do pipeline tem um agente (Pesquisa, Roteiro, Embalagem...) que gera versões para o diretor aprovar, com a API da Anthropic ou copiando o prompt para o claude.ai.
+- **Esteira com IA por etapa**: cada etapa do pipeline tem um agente (Pesquisa, Roteiro, Embalagem, Plano de animação, Edição, Revisão e Publicação) que gera versões para o diretor aprovar, com a API da Anthropic ou copiando o prompt para o claude.ai.
+- **Aprovados (📦)**: tudo o que a esteira aprovou para cada vídeo, pronto para levar ao ElevenLabs, à IA de imagem/animação e ao YouTube (narração, prompts, cenas, legendas .srt, descrição e tags), com **remover etapa** e **limpar tudo** para refazer.
 - **Resultados do YouTube**: cada vídeo publicado comparado com a mediana do próprio canal (2×, 5×, 10×), coleta diária automática.
 - **Ideias & Radar**: banco de ideias, outliers e insights; o **Radar de Nichos** pesquisa o YouTube, dá notas aos canais, separa os outliers e agrupa **subnichos**, com medidor da cota diária.
 - **Avisos no celular** (web push): os avisos do Correio chegam como notificação no Android e no iPhone.
@@ -145,6 +146,29 @@ No card do item longo (e na edição dele), o botão **✂** abre os cortes:
 
 O card do longo mostra quantos cortes tem (✂ 2) e cada corte mostra "corte de: …". Excluir o longo não apaga os cortes (só tira a ligação). Criar cortes é de quem edita o time; gerar a proposta também pode o responsável pelo item.
 
+### Salas da esteira (Esteira Animação 2D)
+| Etapa | Sala | O que entrega | Aprovação |
+|---|---|---|---|
+| 1. Pesquisa | `pesquisa.md` | ideias de vídeo com pergunta central, gancho, thumb e fontes | escolher 1 ideia |
+| 2. Roteiro | `roteiro.md` | roteiro longo e Short com `[VISUAL]`, `[DIRETOR]`, contas e fontes | ângulo autoral e fontes |
+| 3. Embalagem | `embalagem.md` | títulos e conceitos de thumb + prompt da imagem | escolher título e thumb |
+| 4. Plano de animação | `producao.md` | biblioteca de assets (com prompts) e lista de cenas com narração, tempo e movimento | revisar as cenas |
+| 5. Animação / Edição | `edicao.md` | narração por cena para gravar/TTS, timeline, trilha e efeitos livres, exportação e pontos para a Revisão; as **legendas .srt** o Studio monta sozinho (até 2 linhas de 42 caracteres, quebrando em fim de frase e vírgula) | conferir o pacote |
+| 6. Revisão | `revisao.md` | veredito, checagem de fatos, promessa do título, ângulo autoral na fala, riscos e roteiro de conferência | conferir depois de assistir |
+| 7. Publicação | `publicacao.md` | descrição, capítulos, tags e pendências (recebe o veredito da Revisão) | checklist |
+
+A Esteira já instalada antes das salas de Edição e Revisão recebe essas salas sozinha no primeiro start (só se a etapa estiver sem agente; uma vez por sala, marcada em `app_settings`).
+
+### Aprovados (`#/package`)
+Botão **Aprovados** na Produção (ao lado de Calendário e Pipelines). Escolha o time e o vídeo: cada etapa aprovada aparece em ordem, mesmo depois de o card avançar ou ser publicado, com botões para levar o material para fora do Studio:
+
+- **Roteiro:** copiar o roteiro. **Embalagem:** copiar título e prompt da thumb (IA de imagem).
+- **Plano de animação:** copiar os prompts dos assets (gere cada um uma vez e reaproveite) e as cenas (tempo, cena, movimento, texto na tela) para a IA de animação.
+- **Edição:** quadro **Narração para o ElevenLabs**, por cena ou inteira, no formato do **modelo de voz** escolhido: *Multilingual v2 / Flash* (`[pausa]` vira `<break time="0.5s" />`) ou *Eleven v3 / v4* (audio tags `[pause]`, ênfase em maiúsculas). **Baixar .srt** do longo e do Short.
+- **Revisão:** copiar o roteiro de conferência. **Publicação:** copiar descrição, capítulos e tags. Toda etapa tem **Copiar JSON**.
+
+**Remover etapa / Limpar tudo** (dono do time ou collab, com confirmação): a versão aprovada daquela etapa sai dos Aprovados e deixa de ir para as salas seguintes; as etapas **anteriores** continuam aprovadas. Se o item já passou da etapa (ou foi publicado), ele **volta para ela** para ser refeita (o checklist zera). Limpar tudo faz isso com todas e volta o item para a primeira. Nada é apagado do banco: a versão fica como **REMOVIDA** no histórico da etapa e a ação vai para o histórico do item. API: `GET /api/package`, `GET /api/items/{id}/package`, `POST /api/items/{id}/package/remove`.
+
 ### Checklist antes de publicar
 Ligado por padrão (**Ajustes → Checklist antes de publicar**). Ao clicar em **Concluir** na **última etapa** (quando o item conta como publicado), abre uma janela com as perguntas; o item só publica quando todas estiverem marcadas como **ok** ou **não se aplica**. Quem confirmou fica no histórico (💬) do item.
 
@@ -173,7 +197,7 @@ O caminho **Studio → n8n** é o agente Webhook (acima). Para o **n8n criar coi
 A chave age como o diretor que a criou (mesmas regras de edição) e só nas rotas dos escopos: qualquer outra responde 403, inclusive criar ou revogar chaves. Limite de 60 chamadas por minuto por chave (429). O que a integração faz aparece no Correio com "· via nome-da-chave" e chega também ao dono. Revogar em Ajustes corta o acesso na hora.
 
 ### Esteira com IA, Resultados, Ideias & Radar e avisos no celular
-- **Esteira com IA por etapa:** em **Pipelines**, "🤖 Instalar Esteira Animação 2D" cria o pipeline Pesquisa → Roteiro → Embalagem → Plano de animação → Animação/Edição → Revisão → Publicação com os agentes das salas (prompts em `backend/app/prompts/salas`). No quadro, o botão 🤖 do card gera versões (API da Anthropic) ou monta o prompt para colar no claude.ai; aprovar conclui a etapa e dá o XP. O **🤖 Briefing da IA** do canal diz aos agentes idioma, tom e estilo visual.
+- **Esteira com IA por etapa:** em **Pipelines**, "🤖 Instalar Esteira Animação 2D" cria o pipeline Pesquisa → Roteiro → Embalagem → Plano de animação → Animação/Edição → Revisão → Publicação com os agentes das salas (prompts em `backend/app/prompts/salas`). No quadro, o botão **IA** (robô) do card gera versões (API da Anthropic) ou monta o prompt para colar no claude.ai; aprovar conclui a etapa e dá o XP. O **🤖 Briefing da IA** do canal diz aos agentes idioma, tom e estilo visual. Cada sala recebe só o que as etapas **anteriores** aprovaram (a escolha feita, não as opções descartadas).
 - **Resultados** (botão em Dados e no canal): com `YOUTUBE_API_KEY`, cada vídeo publicado é comparado com a mediana do próprio canal (mesmo formato, 7 dias ou mais). Coleta 1 vez por dia; inscritos e views entram na Foto do Dia.
 - **Radar de Nichos** (Sala do Diretor → Menu da Diretoria → Ideias & Radar → 📡 Radar · Outliers), fases 1 e 2: pesquisas no YouTube (Rápido ~370 unidades, Profundo ~1.130 com uma 2ª rodada de termos tirados dos títulos achados, Personalizado com termos e links, Atualizar favoritos). Cada canal achado ganha notas de 0 a 100 (crescimento, desempenho, recorrência, maturidade, como no hub) e cada vídeo que passa do corte escolhido (ex.: 5× a mediana do próprio canal nos longos, 10× nos Shorts; no máximo 3 por canal; só categorias do YouTube compatíveis com o tema) **vira outlier sozinho**, depois de a **IA conferir o tema** dos títulos (com `ANTHROPIC_API_KEY` é automático; sem ela, a pesquisa espera com "Copiar prompt / Colar resposta"). A pesquisa roda em segundo plano e retoma de onde parou; o Radar tem teto próprio de cota (`RADAR_DAILY_QUOTA`, padrão 10.000) e o medidor mostra o gasto do dia.
 - **Subnichos** (Radar, fase 2; Ideias & Radar → Ver subnichos): no fim de cada pesquisa o Radar junta vídeos de canais diferentes que repetem o mesmo par de palavras no título (pelo menos 3 vídeos de 2 canais; sem IA). A IA dá um nome legível, os padrões de título e 3 temas novos (com `ANTHROPIC_API_KEY` sozinha; sem ela, "Copiar prompt / Colar resposta"). Cada tema vira ideia com os vídeos de exemplo como referência. Não gasta cota.
@@ -312,7 +336,7 @@ npx cap add ios && npx cap add android
 ## Estrutura
 ```
 backend/app/        API FastAPI (rotas → serviços → repositórios → modelos)
-backend/app/prompts/salas/   prompts dos agentes da esteira (Pesquisa, Roteiro, Embalagem...)
+backend/app/prompts/salas/   prompts dos agentes da esteira (pesquisa, roteiro, embalagem, producao, edicao, revisao, publicacao, cortes)
 backend/tests/      testes pytest
 frontend/           SPA 16-bit (HTML/CSS/JS), PWA
 docs/               arquitetura
