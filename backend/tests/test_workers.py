@@ -52,6 +52,14 @@ class FakeLLM:
         self.url = f"http://127.0.0.1:{self.srv.server_port}/v1"
 
 
+@pytest.fixture(autouse=True)
+def _local_network(monkeypatch):
+    # O Ollama falso roda em 127.0.0.1 numa porta aleatória: libera a rede local como numa instalação local
+    # e libera o domínio para receber a chave no teste do modo API.
+    monkeypatch.setenv("WEBHOOK_ALLOW_PRIVATE", "1")
+    monkeypatch.setenv("LLM_ALLOWED_HOSTS", "127.0.0.1")
+
+
 @pytest.fixture()
 def fake(client):
     f = FakeLLM()

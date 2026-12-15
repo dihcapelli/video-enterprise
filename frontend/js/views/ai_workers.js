@@ -100,6 +100,7 @@ async function renderEngine(el) {
             <div class="env-row"><span>URL</span><code>${esc(st.api.base_url || "—")}</code></div>
             <div class="env-row"><span>Modelo</span><span>${esc(st.api.model || "—")}</span></div>
             <div class="env-row"><span>Chave (<code>${esc(st.api.key_env)}</code>)</span><span class="${st.api.key_set ? "up" : "dim"}">${st.api.key_set ? "definida" : "não definida"}</span></div>
+            ${st.api.host_allowed === false ? `<p class="dim" style="font-size:16px;margin:8px 0 0">⚠ O domínio desta URL não está liberado no servidor, então a chave não será enviada. Use a URL do provedor configurado (<code>LLM_API_BASE_URL</code>) ou inclua o domínio em <code>LLM_ALLOWED_HOSTS</code> no <code>.env</code>.</p>` : ""}
             <p class="dim" style="font-size:16px;margin:8px 0 0">A chave nunca é salva no banco: coloque-a no arquivo <code>.env</code> (ex.: <code>${esc(st.api.key_env)}=...</code>) e reinicie o Studio.</p>
           </section>
           <section class="panel"><h2>TESTE</h2><div id="test-out"><p class="empty">Clique em "Testar conexão".</p></div></section>

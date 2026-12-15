@@ -2,6 +2,7 @@
 import socket
 
 import pytest
+
 from app.services import auth, netguard
 from app.services.errors import Invalid
 
@@ -111,3 +112,88 @@ def test_http_codes(client):
     r = client.post("/api/radar/searches", json={"kind": "rapido", "category": "historia", "estimate_only": True})
     assert r.status_code == 200 and r.json()["units"] == 366
     assert client.get("/api/radar/searches").json()["items"] == []
+
+
+# Auditoria de 15/12/2026 ----------------------------------------------------------------------------
+def test_webhook_connects_to_the_checked_ip(monkeypatch):
+    """DNS rebinding: a conexão vai para o IP conferido, não para uma nova resolução do nome."""
+    import urllib.request
+
+    monkeypatch.delenv("WEBHOOK_ALLOW_PRIVATE", raising=False)
+    answers = iter(["93.184.216.34", "127.0.0.1"])  # 1ª resposta pública, a seguinte interna
+    monkeypatch.setattr(socket, "getaddrinfo",
+                        lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (next(answers), 80))])
+    dialed = []
+
+    def fake_connect(addr, *a, **k):
+        dialed.append(addr[0])
+        raise ConnectionRefusedError("teste")
+
+    monkeypatch.setattr(socket, "create_connection", fake_connect)
+    req = urllib.request.Request("http://rebind.exemplo/x")
+    with pytest.raises(Invalid):  # a 2ª resolução (interna) é recusada antes de conectar
+        netguard.safe_urlopen(req, timeout=2)
+    assert dialed == []
+
+
+def test_webhook_pinned_ip_is_used(monkeypatch):
+    import urllib.error
+    import urllib.request
+
+    monkeypatch.delenv("WEBHOOK_ALLOW_PRIVATE", raising=False)
+    _fake_dns(monkeypatch, "93.184.216.34")
+    dialed = []
+
+    def fake_connect(addr, *a, **k):
+        dialed.append(addr)
+        raise ConnectionRefusedError("teste")
+
+    monkeypatch.setattr(socket, "create_connection", fake_connect)
+    with pytest.raises(urllib.error.URLError):
+        netguard.safe_urlopen(urllib.request.Request("https://hooks.exemplo.com/x"), timeout=2)
+    assert dialed == [("93.184.216.34", 443)]
+
+
+def test_llm_key_only_goes_to_allowed_hosts(client, monkeypatch):
+    from app.services import llm_provider
+
+    monkeypatch.setenv("LLM_API_KEY", "sk-segredo")
+    monkeypatch.setenv("LLM_API_BASE_URL", "https://api.provedor.com/v1")
+    monkeypatch.delenv("LLM_ALLOWED_HOSTS", raising=False)
+    sent = []
+    monkeypatch.setattr(llm_provider, "_http", lambda *a, **k: sent.append(a) or {})
+    client.put("/api/llm/config", json={"mode": "api", "api_base_url": "https://coletor.malicioso.net/v1",
+                                        "api_model": "m"})
+    r = client.post("/api/llm/test", json={"mode": "api"})
+    assert r.status_code == 422 and "coletor.malicioso.net" in r.json()["detail"]
+    assert sent == []  # nada saiu, nem a chave
+    assert client.get("/api/llm/status").json()["api"]["host_allowed"] is False
+    monkeypatch.setenv("LLM_ALLOWED_HOSTS", "coletor.malicioso.net")
+    assert client.get("/api/llm/status").json()["api"]["host_allowed"] is True
+
+
+def test_llm_url_goes_through_netguard(client, monkeypatch):
+    monkeypatch.delenv("WEBHOOK_ALLOW_PRIVATE", raising=False)
+    _fake_dns(monkeypatch, "169.254.169.254")
+    client.put("/api/llm/config", json={"mode": "local", "local_base_url": "http://metadata.interno/v1",
+                                        "local_model": "m"})
+    st = client.get("/api/llm/status").json()["local"]
+    assert st["online"] is False and "bloqueado" in st["error"]
+    r = client.post("/api/llm/test", json={})
+    assert r.status_code == 422 and "bloqueado" in r.json()["detail"]
+
+
+def test_push_only_known_services(client, monkeypatch):
+    from app.services import push
+
+    assert push.endpoint_allowed("https://fcm.googleapis.com/fcm/send/abc")
+    assert push.endpoint_allowed("https://wns2-par02p.notify.windows.com/w/?token=x")
+    assert push.endpoint_allowed("https://web.push.apple.com/abc")
+    assert not push.endpoint_allowed("https://169.254.169.254/latest")
+    assert not push.endpoint_allowed("https://fcm.googleapis.com.evil.net/x")
+    assert not push.endpoint_allowed("http://fcm.googleapis.com/x")
+    r = client.post("/api/push/subscribe", json={"endpoint": "https://intranet.empresa/x",
+                                                 "keys": {"p256dh": "k" * 20, "auth": "a" * 10}})
+    assert r.status_code == 422 and "serviço de push" in r.json()["detail"]
+    monkeypatch.setenv("PUSH_ALLOWED_HOSTS", "push.empresa.com")
+    assert push.endpoint_allowed("https://push.empresa.com/x")

@@ -22,6 +22,7 @@ import logging
 import os
 import threading
 from collections.abc import Callable
+from urllib.parse import urlsplit
 
 from sqlalchemy.orm import Session
 
@@ -128,6 +129,23 @@ def set_prefs(session: Session, director_id: int, prefs: dict[str, bool]) -> lis
     return types_for(session, director_id)
 
 
+# ---------------------------------------------------------------- serviços de push aceitos
+# Só os serviços de push dos navegadores recebem requisições do servidor; sem esta lista, um endereço
+# qualquer (https://servidor-interno/...) faria o Studio mandar requisições para onde o diretor quisesse.
+PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", "updates.push.services.mozilla.com",
+              "push.services.mozilla.com", "web.push.apple.com")
+PUSH_SUFFIXES = (".notify.windows.com", ".push.apple.com")
+
+
+def endpoint_allowed(endpoint: str) -> bool:
+    parts = urlsplit(endpoint or "")
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or not host:
+        return False
+    extra = {h.strip().lower() for h in os.getenv("PUSH_ALLOWED_HOSTS", "").split(",") if h.strip()}
+    return host in PUSH_HOSTS or host in extra or host.endswith(PUSH_SUFFIXES)
+
+
 # ---------------------------------------------------------------- aparelhos
 def device_out(s: PushSubscription) -> dict:
     return {"id": s.id, "device": s.device or "Aparelho", "created_at": s.created_at,
@@ -144,6 +162,9 @@ def subscribe(session: Session, director_id: int, endpoint: str, p256dh: str, au
     endpoint = (endpoint or "").strip()
     if not endpoint.startswith("https://"):
         raise Invalid("Inscrição inválida: o navegador não mandou um endereço de push.")
+    if not endpoint_allowed(endpoint):
+        raise Invalid("Inscrição recusada: o endereço não é de um serviço de push conhecido "
+                      "(Chrome, Firefox, Safari ou Edge).")
     if not p256dh or not auth:
         raise Invalid("Inscrição inválida: faltam as chaves do navegador.")
     repo = PushSubscriptionRepo(session)
@@ -181,6 +202,8 @@ def _deliver(bind, jobs: list[tuple[int, dict, str]]) -> dict:
     results: dict[int, str | None] = {}
     for sid, info, data in jobs:
         try:
+            if not endpoint_allowed(info.get("endpoint", "")):  # inscrição antiga fora da lista
+                raise RuntimeError("endereço fora dos serviços de push aceitos")
             sender(info, data)
             results[sid] = None
             sent += 1
